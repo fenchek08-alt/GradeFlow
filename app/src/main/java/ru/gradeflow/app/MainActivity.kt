@@ -4,9 +4,13 @@ import android.os.Bundle
 import android.webkit.CookieManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.BarChart
@@ -22,8 +26,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -44,6 +50,7 @@ import ru.gradeflow.app.ui.KiasuoWebViewScreen
 import ru.gradeflow.app.ui.LocalAppPalette
 import ru.gradeflow.app.ui.SettingsTab
 import ru.gradeflow.app.ui.StatsTab
+import ru.gradeflow.app.ui.cardBorderStroke
 import ru.gradeflow.app.update.AppUpdater
 import ru.gradeflow.app.update.ReleaseInfo
 import ru.gradeflow.app.update.UpdateCheckResult
@@ -155,40 +162,57 @@ fun GradeFlowRoot() {
             contentColor = palette.textPrimary,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
-                NavigationBar(
-                    containerColor = if (palette.isGlass) palette.bgTop.copy(alpha = 0.88f) else palette.surfaceCard,
-                    contentColor = palette.textPrimary
+                val navShape = RoundedCornerShape(28.dp)
+                val border = palette.cardBorderStroke()
+                Box(
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .clip(navShape)
+                        .background(
+                            if (palette.isGlass) Color(0x24FFFFFF) else palette.surfaceCard,
+                            navShape
+                        )
+                        .then(
+                            if (border != null) Modifier.border(border, navShape) else Modifier
+                        )
                 ) {
-                    NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                        label = { Text("Главная", fontSize = 11.sp, maxLines = 1) }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        icon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
-                        label = { Text("Оценки", fontSize = 11.sp, maxLines = 1) }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        icon = { Icon(Icons.Default.Assignment, contentDescription = null) },
-                        label = { Text("ДЗ", fontSize = 11.sp, maxLines = 1) }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 3,
-                        onClick = { selectedTab = 3 },
-                        icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
-                        label = { Text("Стат.", fontSize = 11.sp, maxLines = 1) }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 4,
-                        onClick = { selectedTab = 4 },
-                        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                        label = { Text("Опции", fontSize = 11.sp, maxLines = 1) }
-                    )
+                    NavigationBar(
+                        containerColor = Color.Transparent,
+                        contentColor = palette.textPrimary,
+                        tonalElevation = 0.dp
+                    ) {
+                        NavigationBarItem(
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                            label = { Text("Главная", fontSize = 11.sp, maxLines = 1) }
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            icon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
+                            label = { Text("Оценки", fontSize = 11.sp, maxLines = 1) }
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 2,
+                            onClick = { selectedTab = 2 },
+                            icon = { Icon(Icons.Default.Assignment, contentDescription = null) },
+                            label = { Text("ДЗ", fontSize = 11.sp, maxLines = 1) }
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 3,
+                            onClick = { selectedTab = 3 },
+                            icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
+                            label = { Text("Стат.", fontSize = 11.sp, maxLines = 1) }
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 4,
+                            onClick = { selectedTab = 4 },
+                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            label = { Text("Опции", fontSize = 11.sp, maxLines = 1) }
+                        )
+                    }
                 }
             }
         ) { padding ->

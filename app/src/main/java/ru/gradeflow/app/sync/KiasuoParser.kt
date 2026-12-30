@@ -22,6 +22,12 @@ object KiasuoParser {
                 var url = window.location.href || '';
                 var title = document.title || '';
                 var bodyText = (document.body && document.body.innerText) ? document.body.innerText : '';
+                var headings = [];
+                var hEls = document.querySelectorAll('h1, h2, h3, [class*="title"], [class*="header"]');
+                for (var h = 0; h < hEls.length; h++) {
+                    var ht = (hEls[h].innerText || '').trim();
+                    if (ht && ht.length < 80) headings.push(ht);
+                }
                 var tables = [];
                 var tableEls = document.querySelectorAll('table');
                 var rowLinks = [];
@@ -59,6 +65,7 @@ object KiasuoParser {
                 return JSON.stringify({
                     url: url,
                     title: title,
+                    headings: headings.slice(0, 20),
                     tables: tables,
                     rowLinks: rowLinks,
                     text: bodyText.slice(0, 40000)
@@ -100,6 +107,14 @@ object KiasuoParser {
         }
 
         val text = root.optString("text", "")
+        val headingsJson = root.optJSONArray("headings")
+        val headingsText = buildString {
+            if (headingsJson != null) {
+                for (i in 0 until headingsJson.length()) {
+                    append(headingsJson.optString(i, "")).append('\n')
+                }
+            }
+        }
         val tablesJson = root.optJSONArray("tables")
         val rowLinksJson = root.optJSONArray("rowLinks")
         val now = System.currentTimeMillis()
@@ -109,17 +124,24 @@ object KiasuoParser {
         val quarterGrades = mutableListOf<QuarterGradeEntity>()
         val homework = mutableListOf<HomeworkEntity>()
 
-        val isHomeworkPage = url.contains("homework", ignoreCase = true) ||
-            url.contains("dz", ignoreCase = true) ||
-            url.contains("task", ignoreCase = true) ||
-            text.contains("Домашнее задание", ignoreCase = true) ||
-            text.contains("Домашние задания", ignoreCase = true)
+        val isGradesUrl = url.contains("grade", ignoreCase = true) ||
+            url.contains("mark", ignoreCase = true) ||
+            url.contains("progress", ignoreCase = true) ||
+            url.contains("uspev", ignoreCase = true)
+
+        val isHomeworkPage = !isGradesUrl && (
+            url.contains("homework", ignoreCase = true) ||
+                url.contains("dz", ignoreCase = true) ||
+                url.contains("task", ignoreCase = true) ||
+                headingsText.contains("Домашнее задание", ignoreCase = true) ||
+                headingsText.contains("Домашние задания", ignoreCase = true)
+            )
 
         val isQuarterPage = !isHomeworkPage && (
             url.contains("quarter", ignoreCase = true) ||
                 url.contains("itog", ignoreCase = true) ||
-                text.contains("Четвертные оценки", ignoreCase = true) ||
-                text.contains("Итоговые оценки", ignoreCase = true)
+                headingsText.contains("Четвертные оценки", ignoreCase = true) ||
+                headingsText.contains("Итоговые оценки", ignoreCase = true)
             )
 
         if (tablesJson != null && tablesJson.length() > 0) {
@@ -151,7 +173,7 @@ object KiasuoParser {
 
                     if (isHomeworkPage) {
                         val taskCell = cells.drop(1).firstOrNull {
-                            it.length >= 4 && !DATE_REGEX.matches(it) && !it.matches(MARK_REGEX)
+                            it.length >= 2 && !DATE_REGEX.matches(it) && !it.matches(MARK_REGEX)
                         }
                         val dateCell = cells.firstOrNull { DATE_REGEX.containsMatchIn(it) } ?: "Актуально"
                         val linksArr = rowLinksJson?.optJSONArray(t)?.optJSONArray(r)

@@ -365,7 +365,7 @@ data class HomeworkWeekUiModel(
 )
 
 private val DAY_NAMES_RU = listOf(
-    "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"
+    "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"
 )
 private val SHORT_MONTHS_RU = mapOf(
     1 to "янв", 2 to "фев", 3 to "мар", 4 to "апр", 5 to "май", 6 to "июн",
@@ -387,6 +387,7 @@ private fun parseHomeworkDate(raw: String): LocalDate? {
         val month = m.groupValues[2].toIntOrNull() ?: return@let
         val yearRaw = m.groupValues[3].toIntOrNull()
         val year = when {
+            yearRaw == null && today.monthValue >= 11 && month <= 2 -> today.year + 1
             yearRaw == null -> today.year
             yearRaw < 100 -> 2000 + yearRaw
             else -> yearRaw
@@ -399,7 +400,8 @@ private fun parseHomeworkDate(raw: String): LocalDate? {
         val monthWord = m.groupValues[2]
         val month = FULL_MONTHS_RU.entries.firstOrNull { monthWord.startsWith(it.key) }?.value
             ?: return@let
-        return runCatching { LocalDate.of(today.year, month, day) }.getOrNull()
+        val year = if (today.monthValue >= 11 && month <= 2) today.year + 1 else today.year
+        return runCatching { LocalDate.of(year, month, day) }.getOrNull()
     }
 
     return null
@@ -436,10 +438,11 @@ fun HomeworkTab(
             weekStarts.map { ws ->
                 val we = ws.plusDays(6)
                 val label = "${formatShortDate(ws)} — ${formatShortDate(we)}"
-                val days = (0..5).map { offset ->
+                val days = (0..6).mapNotNull { offset ->
                     val d = ws.plusDays(offset.toLong())
                     val dayItems = byDate[d].orEmpty()
-                    HomeworkDayUiModel(
+                    if (offset == 6 && dayItems.isEmpty()) null
+                    else HomeworkDayUiModel(
                         dayIndex = offset,
                         title = DAY_NAMES_RU[offset],
                         dateLabel = formatShortDate(d),

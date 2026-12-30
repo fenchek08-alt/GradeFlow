@@ -12,7 +12,7 @@ import androidx.room.RoomDatabase
         QuarterGradeEntity::class,
         HomeworkEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class GradeDatabase : RoomDatabase() {
@@ -83,6 +83,14 @@ class SyncPreferences(context: Context) {
         get() = prefs.getInt(KEY_LAST_APP_VERSION_CODE, 0)
         set(value) = prefs.edit().putInt(KEY_LAST_APP_VERSION_CODE, value).apply()
 
+    var customBgPath: String
+        get() = prefs.getString(KEY_CUSTOM_BG_PATH, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CUSTOM_BG_PATH, value).apply()
+
+    var customTextColorHex: Long
+        get() = prefs.getLong(KEY_CUSTOM_TEXT_COLOR, 0L)
+        set(value) = prefs.edit().putLong(KEY_CUSTOM_TEXT_COLOR, value).apply()
+
     companion object {
         private const val KEY_LAST_SYNC_TIME = "last_sync_time"
         private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
@@ -93,5 +101,7 @@ class SyncPreferences(context: Context) {
         private const val KEY_FONT_ID = "font_id"
         private const val KEY_ICON_ID = "icon_id"
         private const val KEY_LAST_APP_VERSION_CODE = "last_app_version_code"
+        private const val KEY_CUSTOM_BG_PATH = "custom_bg_path"
+        private const val KEY_CUSTOM_TEXT_COLOR = "custom_text_color"
     }
 }

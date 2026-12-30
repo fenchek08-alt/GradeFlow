@@ -1,5 +1,7 @@
 package ru.gradeflow.app.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -413,6 +416,7 @@ fun HomeworkTab(
     onOpenKiasuo: () -> Unit
 ) {
     val palette = LocalAppPalette.current
+    val context = LocalContext.current
     val today = remember { LocalDate.now() }
     val currentWeekStart = remember(today) {
         today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -423,9 +427,10 @@ fun HomeworkTab(
             val byDate = homework.groupBy { item ->
                 parseHomeworkDate(item.dueDateText) ?: today
             }
+            val defaultWindow = (-2L..2L).map { currentWeekStart.plusWeeks(it) }
             val weekStarts = (byDate.keys.map {
                 it.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            } + currentWeekStart).distinct().sorted()
+            } + defaultWindow).distinct().sorted()
 
             weekStarts.map { ws ->
                 val we = ws.plusDays(6)
@@ -622,6 +627,57 @@ fun HomeworkTab(
                                                 fontSize = 13.sp,
                                                 textDecoration = if (item.isDone) TextDecoration.LineThrough else TextDecoration.None
                                             )
+                                            val links = remember(item.attachments, item.taskText) {
+                                                val fromAttachments = item.attachments.lines()
+                                                    .mapNotNull { line ->
+                                                        val parts = line.split("|", limit = 2)
+                                                        if (parts.size == 2 && parts[1].isNotBlank()) parts[0] to parts[1] else null
+                                                    }
+                                                val fromText = Regex("https?://\\S+").findAll(item.taskText)
+                                                    .map { "Ссылка" to it.value.trimEnd('.', ',', ')', ';') }
+                                                    .toList()
+                                                (fromAttachments + fromText).distinctBy { it.second }
+                                            }
+                                            if (links.isNotEmpty()) {
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                    modifier = Modifier.padding(top = 4.dp)
+                                                ) {
+                                                    links.forEach { (label, url) ->
+                                                        Surface(
+                                                            color = palette.surfaceElevated,
+                                                            shape = Shape10,
+                                                            modifier = Modifier.clickable {
+                                                                runCatching {
+                                                                    context.startActivity(
+                                                                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                                    )
+                                                                }
+                                                            }
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    Icons.Default.AttachFile,
+                                                                    contentDescription = null,
+                                                                    tint = palette.accent,
+                                                                    modifier = Modifier.size(14.dp)
+                                                                )
+                                                                Text(
+                                                                    label.take(24),
+                                                                    color = palette.accent,
+                                                                    fontSize = 12.sp,
+                                                                    fontWeight = FontWeight.Medium
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -830,9 +886,13 @@ data class AppIconOption(
 val AppIcons: List<AppIconOption> = listOf(
     AppIconOption("default", "Классик", "ru.gradeflow.app.MainActivityDefault", Color(0xFF1E192B), Color(0xFFD0BCFF)),
     AppIconOption("glass", "Кристалл", "ru.gradeflow.app.MainActivityGlass", Color(0xFF182444), Color(0xFFE6EEFF)),
-    AppIconOption("neon", "Неон", "ru.gradeflow.app.MainActivityNeon", Color(0xFF000000), Color(0xFF9CE6A8))
+    AppIconOption("neon", "Неон", "ru.gradeflow.app.MainActivityNeon", Color(0xFF000000), Color(0xFF9CE6A8)),
+    AppIconOption("sunset", "Закат", "ru.gradeflow.app.MainActivitySunset", Color(0xFF511845), Color(0xFFFFB478)),
+    AppIconOption("cyber", "Кибер", "ru.gradeflow.app.MainActivityCyber", Color(0xFF0B0B1A), Color(0xFFFF5CA8)),
+    AppIconOption("gold", "Золотой", "ru.gradeflow.app.MainActivityGold", Color(0xFF12100E), Color(0xFFFFD369))
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsTab(
     lastSyncTime: Long,
@@ -841,6 +901,8 @@ fun SettingsTab(
     currentThemeId: String,
     currentFontId: String,
     currentIconId: String,
+    customBgPath: String,
+    customTextColorHex: Long,
     autoSyncMinutes: Int,
     updateStatus: String,
     availableRelease: ReleaseInfo?,
@@ -848,6 +910,9 @@ fun SettingsTab(
     onSelectTheme: (String) -> Unit,
     onSelectFont: (String) -> Unit,
     onSelectIcon: (String) -> Unit,
+    onPickCustomBg: () -> Unit,
+    onClearCustomBg: () -> Unit,
+    onSelectTextColor: (Long) -> Unit,
     onSelectAutoSync: (Int) -> Unit,
     onCheckUpdates: () -> Unit,
     onInstallUpdate: (ReleaseInfo) -> Unit,
@@ -985,15 +1050,94 @@ fun SettingsTab(
                                             "Аа 5",
                                             color = palette.accent,
                                             fontFamily = font.family,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = if (font.isBold) FontWeight.ExtraBold else FontWeight.Bold,
                                             fontSize = 16.sp
                                         )
                                         Text(
                                             font.title,
                                             color = palette.textPrimary,
                                             fontFamily = font.family,
+                                            fontWeight = if (font.isBold) FontWeight.SemiBold else FontWeight.Normal,
                                             fontSize = 12.sp
                                         )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "settings_custom_bg") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+                    border = palette.cardBorderStroke(),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            "Свой фон и цвет текста",
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = onPickCustomBg,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (customBgPath.isNotBlank()) "Сменить фото" else "Загрузить фото")
+                            }
+                            if (customBgPath.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = onClearCustomBg,
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Text("Сбросить", color = BadRed)
+                                }
+                            }
+                        }
+                        Text("Цвет текста:", color = palette.textMuted, fontSize = 12.sp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AppTextColorPresets.forEach { (hex, label) ->
+                                val selected = customTextColorHex == hex
+                                Surface(
+                                    color = if (selected) palette.surfaceElevated else palette.bgTop.copy(alpha = 0.45f),
+                                    border = BorderStroke(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) palette.accent else palette.textMuted.copy(alpha = 0.3f)
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.clickable { onSelectTextColor(hex) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (hex != 0L) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(14.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(hex))
+                                            )
+                                        }
+                                        Text(label, color = palette.textPrimary, fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -1022,9 +1166,11 @@ fun SettingsTab(
                             color = palette.textMuted,
                             fontSize = 12.sp
                         )
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            maxItemsInEachRow = 3
                         ) {
                             AppIcons.forEach { icon ->
                                 val selected = icon.id == currentIconId
@@ -1055,6 +1201,9 @@ fun SettingsTab(
                                                 imageVector = when (icon.id) {
                                                     "glass" -> Icons.Default.AutoAwesome
                                                     "neon" -> Icons.Default.School
+                                                    "sunset" -> Icons.Default.WbTwilight
+                                                    "cyber" -> Icons.Default.Bolt
+                                                    "gold" -> Icons.Default.WorkspacePremium
                                                     else -> Icons.Default.TrendingUp
                                                 },
                                                 contentDescription = null,

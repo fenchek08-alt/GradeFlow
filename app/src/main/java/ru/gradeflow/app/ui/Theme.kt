@@ -1,6 +1,8 @@
 package ru.gradeflow.app.ui
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +13,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -18,8 +22,15 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 
 @Immutable
 data class AppThemePalette(
@@ -67,6 +78,48 @@ val AppThemes: List<AppThemePalette> = listOf(
         textMuted = Color(0xFFC5CEE0),
         cardBorder = Color(0x47FFFFFF),
         isGlass = true
+    ),
+    AppThemePalette(
+        id = "sunset",
+        title = "Закат",
+        swatchColor = Color(0xFFFFB478),
+        bgTop = Color(0xFF1A1016),
+        bgBottom = Color(0xFF26131A),
+        surfaceCard = Color(0xFF2D1922),
+        surfaceElevated = Color(0xFF3C222D),
+        accent = Color(0xFFFFB478),
+        onAccent = Color(0xFF381906),
+        textPrimary = Color(0xFFFFF4EE),
+        textMuted = Color(0xFFD1B3AA),
+        cardBorder = Color(0x26FFB478)
+    ),
+    AppThemePalette(
+        id = "cyber",
+        title = "Киберпанк",
+        swatchColor = Color(0xFFFF5CA8),
+        bgTop = Color(0xFF0A0A18),
+        bgBottom = Color(0xFF130F28),
+        surfaceCard = Color(0xFF18162E),
+        surfaceElevated = Color(0xFF232042),
+        accent = Color(0xFFFF5CA8),
+        onAccent = Color(0xFF33061D),
+        textPrimary = Color(0xFFF7F4FF),
+        textMuted = Color(0xFFB3AFD4),
+        cardBorder = Color(0x2EFF5CA8)
+    ),
+    AppThemePalette(
+        id = "sapphire",
+        title = "Сапфировая",
+        swatchColor = Color(0xFF7BB4FF),
+        bgTop = Color(0xFF0A121F),
+        bgBottom = Color(0xFF0E1B30),
+        surfaceCard = Color(0xFF152238),
+        surfaceElevated = Color(0xFF1E304D),
+        accent = Color(0xFF7BB4FF),
+        onAccent = Color(0xFF071F3D),
+        textPrimary = Color(0xFFF0F6FF),
+        textMuted = Color(0xFFA5BBD6),
+        cardBorder = Color(0x247BB4FF)
     ),
     AppThemePalette(
         id = "teal",
@@ -144,61 +197,111 @@ fun themeById(id: String): AppThemePalette {
     return AppThemes.firstOrNull { it.id == id } ?: AppThemes.first()
 }
 
-val LocalAppPalette = staticCompositionLocalOf { AppThemes.first() }
-
-val GoodGreen = Color(0xFF9CE6A8)
-val WarnYellow = Color(0xFFFFD580)
-val BadRed = Color(0xFFFF9B9B)
-
 @Immutable
 data class AppFontOption(
     val id: String,
     val title: String,
-    val family: FontFamily
+    val family: FontFamily,
+    val isBold: Boolean = false
 )
 
 val AppFonts: List<AppFontOption> = listOf(
     AppFontOption("default", "Стандарт", FontFamily.Default),
-    AppFontOption("sans", "Мягкий", FontFamily.SansSerif),
+    AppFontOption("soft", "Мягкий", FontFamily.SansSerif),
+    AppFontOption("bold", "Толстенький", FontFamily.SansSerif, isBold = true),
     AppFontOption("serif", "Книжный", FontFamily.Serif),
-    AppFontOption("mono", "Моно (Код)", FontFamily.Monospace),
-    AppFontOption("cursive", "Рукописный", FontFamily.Cursive)
+    AppFontOption("mono", "Моно (Код)", FontFamily.Monospace)
 )
 
 fun fontById(id: String): AppFontOption {
     return AppFonts.firstOrNull { it.id == id } ?: AppFonts.first()
 }
 
-private fun buildAppTypography(family: FontFamily): Typography {
+val AppTextColorPresets: List<Pair<Long, String>> = listOf(
+    0L to "Авто",
+    0xFFFFFFFFL to "Белый",
+    0xFFD6DAE6L to "Серебро",
+    0xFFFFF0D4L to "Кремовый",
+    0xFFB8F5CEL to "Мята",
+    0xFFBDE0FFL to "Небо",
+    0xFFFFD1E3L to "Розовый"
+)
+
+private fun buildAppTypography(option: AppFontOption): Typography {
     val base = Typography()
+    val f = option.family
+    val w = if (option.isBold) FontWeight.SemiBold else null
     return Typography(
-        displayLarge = base.displayLarge.copy(fontFamily = family),
-        displayMedium = base.displayMedium.copy(fontFamily = family),
-        displaySmall = base.displaySmall.copy(fontFamily = family),
-        headlineLarge = base.headlineLarge.copy(fontFamily = family),
-        headlineMedium = base.headlineMedium.copy(fontFamily = family),
-        headlineSmall = base.headlineSmall.copy(fontFamily = family),
-        titleLarge = base.titleLarge.copy(fontFamily = family),
-        titleMedium = base.titleMedium.copy(fontFamily = family),
-        titleSmall = base.titleSmall.copy(fontFamily = family),
-        bodyLarge = base.bodyLarge.copy(fontFamily = family),
-        bodyMedium = base.bodyMedium.copy(fontFamily = family),
-        bodySmall = base.bodySmall.copy(fontFamily = family),
-        labelLarge = base.labelLarge.copy(fontFamily = family),
-        labelMedium = base.labelMedium.copy(fontFamily = family),
-        labelSmall = base.labelSmall.copy(fontFamily = family)
+        displayLarge = base.displayLarge.copy(fontFamily = f, fontWeight = w ?: base.displayLarge.fontWeight),
+        displayMedium = base.displayMedium.copy(fontFamily = f, fontWeight = w ?: base.displayMedium.fontWeight),
+        displaySmall = base.displaySmall.copy(fontFamily = f, fontWeight = w ?: base.displaySmall.fontWeight),
+        headlineLarge = base.headlineLarge.copy(fontFamily = f, fontWeight = w ?: base.headlineLarge.fontWeight),
+        headlineMedium = base.headlineMedium.copy(fontFamily = f, fontWeight = w ?: base.headlineMedium.fontWeight),
+        headlineSmall = base.headlineSmall.copy(fontFamily = f, fontWeight = w ?: base.headlineSmall.fontWeight),
+        titleLarge = base.titleLarge.copy(fontFamily = f, fontWeight = w ?: base.titleLarge.fontWeight),
+        titleMedium = base.titleMedium.copy(fontFamily = f, fontWeight = w ?: base.titleMedium.fontWeight),
+        titleSmall = base.titleSmall.copy(fontFamily = f, fontWeight = w ?: base.titleSmall.fontWeight),
+        bodyLarge = base.bodyLarge.copy(fontFamily = f, fontWeight = w ?: base.bodyLarge.fontWeight),
+        bodyMedium = base.bodyMedium.copy(fontFamily = f, fontWeight = w ?: base.bodyMedium.fontWeight),
+        bodySmall = base.bodySmall.copy(fontFamily = f, fontWeight = w ?: base.bodySmall.fontWeight),
+        labelLarge = base.labelLarge.copy(fontFamily = f, fontWeight = w ?: base.labelLarge.fontWeight),
+        labelMedium = base.labelMedium.copy(fontFamily = f, fontWeight = w ?: base.labelMedium.fontWeight),
+        labelSmall = base.labelSmall.copy(fontFamily = f, fontWeight = w ?: base.labelSmall.fontWeight)
     )
 }
+
+val LocalAppPalette = staticCompositionLocalOf { AppThemes.first() }
+
+val GoodGreen = Color(0xFF9CE6A8)
+val WarnYellow = Color(0xFFFFD580)
+val BadRed = Color(0xFFFF9B9B)
 
 @Composable
 fun GradeFlowTheme(
     themeId: String = "purple",
     fontId: String = "default",
+    customBgPath: String = "",
+    customTextColorHex: Long = 0L,
     content: @Composable () -> Unit
 ) {
-    val palette = themeById(themeId)
+    val basePalette = themeById(themeId)
+    val palette = remember(basePalette, customTextColorHex, customBgPath) {
+        val withText = if (customTextColorHex != 0L) {
+            basePalette.copy(textPrimary = Color(customTextColorHex))
+        } else {
+            basePalette
+        }
+        if (customBgPath.isNotBlank()) {
+            withText.copy(
+                surfaceCard = withText.surfaceCard.copy(alpha = 0.72f),
+                surfaceElevated = withText.surfaceElevated.copy(alpha = 0.80f)
+            )
+        } else {
+            withText
+        }
+    }
     val font = fontById(fontId)
-    val typography = remember(font.id) { buildAppTypography(font.family) }
+    val typography = remember(font.id) { buildAppTypography(font) }
+
+    val customBgBitmap by produceState<ImageBitmap?>(null, customBgPath) {
+        value = if (customBgPath.isNotBlank()) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = File(customBgPath)
+                    if (!file.exists()) return@runCatching null
+                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(file.absolutePath, opts)
+                    val maxDim = maxOf(opts.outWidth, opts.outHeight)
+                    var sample = 1
+                    while (maxDim / sample > 1600) sample *= 2
+                    val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                    BitmapFactory.decodeFile(file.absolutePath, decodeOpts)?.asImageBitmap()
+                }.getOrNull()
+            }
+        } else {
+            null
+        }
+    }
 
     CompositionLocalProvider(
         LocalAppPalette provides palette,
@@ -226,7 +329,7 @@ fun GradeFlowTheme(
                     .fillMaxSize()
                     .background(bgBrush)
                     .then(
-                        if (palette.isGlass) {
+                        if (palette.isGlass && customBgBitmap == null) {
                             Modifier.drawWithCache {
                                 val b1 = Brush.radialGradient(
                                     colors = listOf(Color(0x4D5B6EE1), Color.Transparent),
@@ -254,6 +357,20 @@ fun GradeFlowTheme(
                         }
                     )
             ) {
+                val bmp = customBgBitmap
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.42f))
+                    )
+                }
                 content()
             }
         }

@@ -24,8 +24,10 @@ object KiasuoParser {
                 var bodyText = (document.body && document.body.innerText) ? document.body.innerText : '';
                 var tables = [];
                 var tableEls = document.querySelectorAll('table');
+                var rowLinks = [];
                 for (var t = 0; t < tableEls.length; t++) {
                     var rows = [];
+                    var linksForTable = [];
                     var trs = tableEls[t].querySelectorAll('tr');
                     for (var r = 0; r < trs.length; r++) {
                         var cells = [];
@@ -33,14 +35,32 @@ object KiasuoParser {
                         for (var c = 0; c < tds.length; c++) {
                             cells.push((tds[c].innerText || '').trim());
                         }
-                        if (cells.length > 0) rows.push(cells);
+                        var anchors = trs[r].querySelectorAll('a[href]');
+                        var rLinks = [];
+                        for (var a = 0; a < anchors.length; a++) {
+                            var href = anchors[a].href || '';
+                            if (href && href.indexOf('javascript:') !== 0) {
+                                rLinks.push({
+                                    text: (anchors[a].innerText || 'Файл').trim() || 'Файл',
+                                    url: href
+                                });
+                            }
+                        }
+                        if (cells.length > 0) {
+                            rows.push(cells);
+                            linksForTable.push(rLinks);
+                        }
                     }
-                    if (rows.length > 0) tables.push(rows);
+                    if (rows.length > 0) {
+                        tables.push(rows);
+                        rowLinks.push(linksForTable);
+                    }
                 }
                 return JSON.stringify({
                     url: url,
                     title: title,
                     tables: tables,
+                    rowLinks: rowLinks,
                     text: bodyText.slice(0, 40000)
                 });
             } catch (e) {
@@ -81,6 +101,7 @@ object KiasuoParser {
 
         val text = root.optString("text", "")
         val tablesJson = root.optJSONArray("tables")
+        val rowLinksJson = root.optJSONArray("rowLinks")
         val now = System.currentTimeMillis()
 
         val grades = mutableListOf<GradeEntity>()
@@ -133,12 +154,23 @@ object KiasuoParser {
                             it.length >= 4 && !DATE_REGEX.matches(it) && !it.matches(MARK_REGEX)
                         }
                         val dateCell = cells.firstOrNull { DATE_REGEX.containsMatchIn(it) } ?: "Актуально"
+                        val linksArr = rowLinksJson?.optJSONArray(t)?.optJSONArray(r)
+                        val attachmentsList = mutableListOf<String>()
+                        if (linksArr != null) {
+                            for (li in 0 until linksArr.length()) {
+                                val lo = linksArr.optJSONObject(li) ?: continue
+                                val lText = lo.optString("text", "Файл").replace("|", " ").replace("\n", " ")
+                                val lUrl = lo.optString("url", "")
+                                if (lUrl.isNotBlank()) attachmentsList.add("$lText|$lUrl")
+                            }
+                        }
                         if (!taskCell.isNullOrBlank()) {
                             homework.add(
                                 HomeworkEntity(
                                     subject = subject,
                                     taskText = taskCell,
                                     dueDateText = dateCell,
+                                    attachments = attachmentsList.joinToString("\n"),
                                     updatedAt = now
                                 )
                             )

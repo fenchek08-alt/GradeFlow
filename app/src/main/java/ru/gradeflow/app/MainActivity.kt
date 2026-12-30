@@ -5,7 +5,10 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.webkit.CookieManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -33,8 +36,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import ru.gradeflow.app.data.GradeDatabase
 import ru.gradeflow.app.data.GradeEntity
 import ru.gradeflow.app.data.HomeworkEntity
@@ -90,7 +96,32 @@ fun GradeFlowRoot() {
     var currentThemeId by remember { mutableStateOf(prefs.themeId) }
     var currentFontId by remember { mutableStateOf(prefs.fontId) }
     var currentIconId by remember { mutableStateOf(prefs.iconId) }
+    var customBgPath by remember { mutableStateOf(prefs.customBgPath) }
+    var customTextColorHex by remember { mutableLongStateOf(prefs.customTextColorHex) }
     var autoSyncMinutes by remember { mutableIntStateOf(prefs.autoSyncMinutes) }
+
+    val pickPhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val savedPath = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val dest = File(context.filesDir, "custom_bg.jpg")
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            dest.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        dest.absolutePath
+                    }.getOrNull()
+                }
+                if (savedPath != null) {
+                    prefs.customBgPath = savedPath
+                    customBgPath = savedPath
+                    snackbarHostState.showSnackbar("Фон обновлён")
+                }
+            }
+        }
+    }
     var hasActiveSession by remember { mutableStateOf(prefs.hasActiveSession) }
     var isAutoSyncing by remember { mutableStateOf(false) }
 
@@ -147,7 +178,12 @@ fun GradeFlowRoot() {
         }
     }
 
-    GradeFlowTheme(themeId = currentThemeId, fontId = currentFontId) {
+    GradeFlowTheme(
+        themeId = currentThemeId,
+        fontId = currentFontId,
+        customBgPath = customBgPath,
+        customTextColorHex = customTextColorHex
+    ) {
         val palette = LocalAppPalette.current
 
         if (showKiasuoBrowser) {
@@ -301,6 +337,8 @@ fun GradeFlowRoot() {
                         currentThemeId = currentThemeId,
                         currentFontId = currentFontId,
                         currentIconId = currentIconId,
+                        customBgPath = customBgPath,
+                        customTextColorHex = customTextColorHex,
                         autoSyncMinutes = autoSyncMinutes,
                         updateStatus = updateStatus,
                         availableRelease = availableRelease,
@@ -332,6 +370,20 @@ fun GradeFlowRoot() {
                             scope.launch {
                                 snackbarHostState.showSnackbar("Значок обновлён")
                             }
+                        },
+                        onPickCustomBg = {
+                            pickPhotoLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        onClearCustomBg = {
+                            runCatching { File(context.filesDir, "custom_bg.jpg").delete() }
+                            prefs.customBgPath = ""
+                            customBgPath = ""
+                        },
+                        onSelectTextColor = { hex ->
+                            prefs.customTextColorHex = hex
+                            customTextColorHex = hex
                         },
                         onSelectAutoSync = { mins ->
                             prefs.autoSyncMinutes = mins

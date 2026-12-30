@@ -52,6 +52,7 @@ data class HomeworkEntity(
     val subject: String,
     val taskText: String,
     val dueDateText: String,
+    val attachments: String = "",
     val isDone: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis()
 )

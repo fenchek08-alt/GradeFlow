@@ -29,8 +29,18 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Decode release keystore
+        if: env.KS_B64 != ''
+        env:
+          KS_B64: ${{ secrets.GRADEFLOW_KEYSTORE_B64 }}
+        run: |
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/gradeflow.p12"
+
       - name: Build release APK
-        run: gradle assembleRelease
+        env:
+          GRADEFLOW_KEYSTORE_FILE: ${{ runner.temp }}/gradeflow.p12
+          GRADEFLOW_KEYSTORE_PASS: ${{ secrets.GRADEFLOW_KEYSTORE_PASS }}
+        run: gradle assembleRelease -PVERSION_CODE=${{ github.run_number }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -48,4 +58,4 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk GradeFlow.apk
           gh release create "$TAG" GradeFlow.apk \
             --title "GradeFlow $TAG" \
-            --notes "Оптимизированная Release-сборка GradeFlow APK."
+            --notes "Оптимизированная Release-сборка GradeFlow APK с постоянной подписью."

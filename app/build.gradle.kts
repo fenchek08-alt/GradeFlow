@@ -5,6 +5,8 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val ciVersionCode = project.findProperty("VERSION_CODE")?.toString()?.toIntOrNull() ?: 10
+
 android {
     namespace = "ru.gradeflow.app"
     compileSdk = 35
@@ -13,15 +15,33 @@ android {
         applicationId = "ru.gradeflow.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = ciVersionCode
+        versionName = "0.6.$ciVersionCode"
+    }
+
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("GRADEFLOW_KEYSTORE_FILE")
+            val ksPass = System.getenv("GRADEFLOW_KEYSTORE_PASS")
+            if (!ksPath.isNullOrBlank() && !ksPass.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storeType = "PKCS12"
+                storePassword = ksPass
+                keyAlias = "gradeflow"
+                keyPassword = ksPass
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (!System.getenv("GRADEFLOW_KEYSTORE_FILE").isNullOrBlank()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

@@ -1,8 +1,13 @@
 package ru.gradeflow.app.ui
 
 import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Environment
 import android.webkit.CookieManager
+import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -36,12 +41,13 @@ private const val KIASUO_PWA_URL = "https://pwa.kiasuo.ru/"
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun KiasuoWebViewScreen(
+    initialUrl: String = KIASUO_PWA_URL,
     onClose: () -> Unit,
     onDataExtracted: (ParsedKiasuoData) -> Unit
 ) {
     val palette = LocalAppPalette.current
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    var currentUrl by remember { mutableStateOf(KIASUO_PWA_URL) }
+    var currentUrl by remember { mutableStateOf(initialUrl) }
     var progress by remember { mutableStateOf(0) }
     var statusBanner by remember { mutableStateOf("Войди через Госуслуги и открой «Успеваемость»") }
     var isExtracting by remember { mutableStateOf(false) }
@@ -246,7 +252,28 @@ fun KiasuoWebViewScreen(
                         }
                     }
 
-                    loadUrl(KIASUO_PWA_URL)
+                    setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+                        runCatching {
+                            val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
+                            val request = DownloadManager.Request(Uri.parse(url)).apply {
+                                setMimeType(mimetype)
+                                val cookie = CookieManager.getInstance().getCookie(url)
+                                if (!cookie.isNullOrBlank()) addRequestHeader("Cookie", cookie)
+                                addRequestHeader("User-Agent", userAgent)
+                                setTitle(fileName)
+                                setDescription("Загрузка файла из КИАСУО")
+                                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                            }
+                            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                            dm.enqueue(request)
+                            statusBanner = "Скачивание файла: $fileName"
+                        }.onFailure {
+                            statusBanner = "Не удалось скачать файл"
+                        }
+                    }
+
+                    loadUrl(initialUrl)
                     webViewRef = this
                 }
             }

@@ -62,12 +62,26 @@ object KiasuoParser {
                         rowLinks.push(linksForTable);
                     }
                 }
+                var allLinks = [];
+                var allAnchors = document.querySelectorAll('a[href]');
+                for (var al = 0; al < allAnchors.length; al++) {
+                    var aHref = allAnchors[al].href || '';
+                    if (aHref && aHref.indexOf('javascript:') !== 0) {
+                        var parentText = (allAnchors[al].parentElement && allAnchors[al].parentElement.innerText) ? allAnchors[al].parentElement.innerText.trim().slice(0, 120) : '';
+                        allLinks.push({
+                            text: (allAnchors[al].innerText || 'Файл').trim() || 'Файл',
+                            url: aHref,
+                            ctx: parentText
+                        });
+                    }
+                }
                 return JSON.stringify({
                     url: url,
                     title: title,
                     headings: headings.slice(0, 20),
                     tables: tables,
                     rowLinks: rowLinks,
+                    allLinks: allLinks.slice(0, 100),
                     text: bodyText.slice(0, 40000)
                 });
             } catch (e) {
@@ -117,6 +131,7 @@ object KiasuoParser {
         }
         val tablesJson = root.optJSONArray("tables")
         val rowLinksJson = root.optJSONArray("rowLinks")
+        val allLinksJson = root.optJSONArray("allLinks")
         val now = System.currentTimeMillis()
 
         val grades = mutableListOf<GradeEntity>()
@@ -296,7 +311,7 @@ object KiasuoParser {
 
         if (grades.isEmpty() && quarterGrades.isEmpty() && homework.isEmpty() && text.isNotBlank()) {
             if (isHomeworkPage) {
-                parseHomeworkFromPlainText(text, now, homework)
+                parseHomeworkFromPlainText(text, allLinksJson, now, homework)
             } else {
                 parseFromPlainText(text, isQuarterPage, now, grades, summaries, quarterGrades)
             }
@@ -323,12 +338,26 @@ object KiasuoParser {
 
     private fun parseHomeworkFromPlainText(
         text: String,
+        allLinksJson: org.json.JSONArray?,
         now: Long,
         homework: MutableList<HomeworkEntity>
     ) {
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         var currentSubject: String? = null
         var currentDate = "Актуально"
+
+        val parsedLinks = mutableListOf<Triple<String, String, String>>()
+        if (allLinksJson != null) {
+            for (i in 0 until allLinksJson.length()) {
+                val obj = allLinksJson.optJSONObject(i) ?: continue
+                val lText = obj.optString("text", "Файл").replace("|", " ").replace("\n", " ")
+                val lUrl = obj.optString("url", "")
+                val ctx = obj.optString("ctx", "")
+                if (lUrl.isNotBlank() && !lUrl.endsWith("#")) {
+                    parsedLinks.add(Triple(lText, lUrl, ctx))
+                }
+            }
+        }
 
         for (line in lines) {
             if (line.contains("Домашнее задание", ignoreCase = true) ||
@@ -344,12 +373,21 @@ object KiasuoParser {
 
             if (line.length in 3..42 && !line.contains(".") && !line.contains(":") && line.any { it.isLetter() }) {
                 currentSubject = line
-            } else if (currentSubject != null && line.length >= 4) {
+            } else if (currentSubject != null && line.length >= 2) {
+                val matchingAttachments = parsedLinks
+                    .filter { (_, _, ctx) ->
+                        ctx.contains(currentSubject!!, ignoreCase = true) ||
+                            ctx.contains(line.take(18), ignoreCase = true)
+                    }
+                    .map { (t, u, _) -> "$t|$u" }
+                    .distinct()
+                    .joinToString("\n")
                 homework.add(
                     HomeworkEntity(
                         subject = currentSubject,
                         taskText = line,
                         dueDateText = currentDate,
+                        attachments = matchingAttachments,
                         updatedAt = now
                     )
                 )
@@ -368,29 +406,55 @@ object KiasuoParser {
     ) {
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         var currentSubject: String? = null
-        var pendingDate = "Недавно"
+        var pendingDate = "Текущая"
+        var skipNextSingleMark = false
 
         for (line in lines) {
             val lower = line.lowercase()
             if (lower.contains("четв") || lower.contains("полугод") ||
-                lower.contains("ср.") || lower.contains("средн") ||
-                lower.contains("прогноз") || lower.contains("успеваемость") ||
+                lower.contains("успеваемость") || lower.contains("домашнее задание") ||
                 lower.contains("киасуо") || lower.contains("госуслуги")
             ) {
+                continue
+            }
+            if (lower.contains("прогноз") || lower.contains("итог") || lower.contains("класс")) {
+                skipNextSingleMark = true
                 continue
             }
 
             val dateMatch = DATE_REGEX.find(line)
             if (dateMatch != null && line.length < 32) {
                 pendingDate = dateMatch.value
+                continue
+            }
+
+            val floatMatch = FLOAT_REGEX.find(line)
+            if (floatMatch != null && line.length < 16 && currentSubject != null) {
+                val avg = floatMatch.groupValues[1].replace(',', '.').toDoubleOrNull()
+                if (avg != null) {
+                    val existing = summaries.firstOrNull { it.subject == currentSubject }
+                    if (existing == null) {
+                        summaries.add(
+                            SubjectSummaryEntity(
+                                subject = currentSubject,
+                                personalAverage = avg,
+                                classAverage = null,
+                                predictedMark = null,
+                                updatedAt = now
+                            )
+                        )
+                    }
+                }
+                continue
             }
 
             if (line.length in 4..60 &&
                 !line.matches(MARK_REGEX) &&
                 line.any { it.isLetter() } &&
                 !line.all { it.isDigit() || it == '.' || it == ',' } &&
-                FLOAT_REGEX.find(line) == null
+                floatMatch == null
             ) {
+                skipNextSingleMark = false
                 val tokens = line.split(Regex("\\s+"))
                 val trailingMarks = tokens.takeLastWhile { it.matches(MARK_REGEX) }
                 if (trailingMarks.isNotEmpty() && tokens.size > trailingMarks.size) {
@@ -437,15 +501,31 @@ object KiasuoParser {
                 if (!line.contains(":") && dateMatch == null) {
                     currentSubject = line
                 }
-            } else if (isQuarterPage && line.matches(MARK_REGEX) && currentSubject != null) {
-                quarterGrades.add(
-                    QuarterGradeEntity(
-                        subject = currentSubject,
-                        quarterName = "Итог",
-                        mark = normalizeMark(line),
-                        updatedAt = now
+            } else if (line.matches(MARK_REGEX) && currentSubject != null) {
+                if (skipNextSingleMark) {
+                    skipNextSingleMark = false
+                    continue
+                }
+                if (isQuarterPage) {
+                    quarterGrades.add(
+                        QuarterGradeEntity(
+                            subject = currentSubject,
+                            quarterName = "Итог",
+                            mark = normalizeMark(line),
+                            updatedAt = now
+                        )
                     )
-                )
+                } else {
+                    grades.add(
+                        GradeEntity(
+                            subject = currentSubject,
+                            mark = normalizeMark(line),
+                            dateText = pendingDate,
+                            orderIndex = grades.size,
+                            updatedAt = now
+                        )
+                    )
+                }
             }
         }
     }

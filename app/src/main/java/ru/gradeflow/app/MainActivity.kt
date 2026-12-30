@@ -1,7 +1,9 @@
 package ru.gradeflow.app
 
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.webkit.CookieManager
 import androidx.activity.ComponentActivity
@@ -90,6 +92,7 @@ fun GradeFlowRoot() {
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showKiasuoBrowser by remember { mutableStateOf(false) }
+    var browserStartUrl by remember { mutableStateOf("https://pwa.kiasuo.ru/") }
     var lastSyncTime by remember { mutableLongStateOf(prefs.lastSyncTime) }
     var lastSyncStatus by remember { mutableStateOf(prefs.lastSyncStatus) }
     var isDemoData by remember { mutableStateOf(prefs.isDemoData) }
@@ -188,7 +191,11 @@ fun GradeFlowRoot() {
 
         if (showKiasuoBrowser) {
             KiasuoWebViewScreen(
-                onClose = { showKiasuoBrowser = false },
+                initialUrl = browserStartUrl,
+                onClose = {
+                    showKiasuoBrowser = false
+                    browserStartUrl = "https://pwa.kiasuo.ru/"
+                },
                 onDataExtracted = { parsed -> saveParsedData(parsed) }
             )
             return@GradeFlowTheme
@@ -324,7 +331,20 @@ fun GradeFlowRoot() {
                         onToggleDone = { id, done ->
                             scope.launch { dao.setHomeworkDone(id, done) }
                         },
-                        onOpenKiasuo = { showKiasuoBrowser = true }
+                        onOpenKiasuo = {
+                            browserStartUrl = "https://pwa.kiasuo.ru/"
+                            showKiasuoBrowser = true
+                        },
+                        onOpenLink = { url ->
+                            if (url.contains("kiasuo.ru", ignoreCase = true)) {
+                                browserStartUrl = url
+                                showKiasuoBrowser = true
+                            } else {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                }
+                            }
+                        }
                     )
                     3 -> StatsTab(
                         grades = grades,

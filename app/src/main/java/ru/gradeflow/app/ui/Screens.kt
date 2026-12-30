@@ -416,7 +416,8 @@ private fun formatShortDate(d: LocalDate): String {
 fun HomeworkTab(
     homework: List<HomeworkEntity>,
     onToggleDone: (Long, Boolean) -> Unit,
-    onOpenKiasuo: () -> Unit
+    onOpenKiasuo: () -> Unit,
+    onOpenLink: (String) -> Unit
 ) {
     val palette = LocalAppPalette.current
     val context = LocalContext.current
@@ -653,11 +654,7 @@ fun HomeworkTab(
                                                             color = palette.surfaceElevated,
                                                             shape = Shape10,
                                                             modifier = Modifier.clickable {
-                                                                runCatching {
-                                                                    context.startActivity(
-                                                                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                                                    )
-                                                                }
+                                                                onOpenLink(url)
                                                             }
                                                         ) {
                                                             Row(

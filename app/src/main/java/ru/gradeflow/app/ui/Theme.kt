@@ -1,7 +1,6 @@
 package ru.gradeflow.app.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,8 +10,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -170,64 +171,62 @@ fun GradeFlowTheme(
                 secondary = palette.accent
             )
         ) {
+            val bgBrush = remember(palette.bgTop, palette.bgBottom) {
+                Brush.verticalGradient(colors = listOf(palette.bgTop, palette.bgBottom))
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(palette.bgTop, palette.bgBottom)
-                        )
+                    .background(bgBrush)
+                    .then(
+                        if (palette.isGlass) {
+                            Modifier.drawWithCache {
+                                val b1 = Brush.radialGradient(
+                                    colors = listOf(Color(0x4D5B6EE1), Color.Transparent),
+                                    center = Offset(size.width * 0.15f, size.height * 0.15f),
+                                    radius = size.width * 0.75f
+                                )
+                                val b2 = Brush.radialGradient(
+                                    colors = listOf(Color(0x408F5FE8), Color.Transparent),
+                                    center = Offset(size.width * 0.88f, size.height * 0.48f),
+                                    radius = size.width * 0.70f
+                                )
+                                val b3 = Brush.radialGradient(
+                                    colors = listOf(Color(0x3370B8FF), Color.Transparent),
+                                    center = Offset(size.width * 0.30f, size.height * 0.86f),
+                                    radius = size.width * 0.65f
+                                )
+                                onDrawBehind {
+                                    drawRect(b1)
+                                    drawRect(b2)
+                                    drawRect(b3)
+                                }
+                            }
+                        } else {
+                            Modifier
+                        }
                     )
             ) {
-                if (palette.isGlass) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color(0x4D5B6EE1), Color.Transparent),
-                                center = Offset(size.width * 0.15f, size.height * 0.15f),
-                                radius = size.width * 0.75f
-                            ),
-                            center = Offset(size.width * 0.15f, size.height * 0.15f),
-                            radius = size.width * 0.75f
-                        )
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color(0x408F5FE8), Color.Transparent),
-                                center = Offset(size.width * 0.88f, size.height * 0.48f),
-                                radius = size.width * 0.70f
-                            ),
-                            center = Offset(size.width * 0.88f, size.height * 0.48f),
-                            radius = size.width * 0.70f
-                        )
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color(0x3370B8FF), Color.Transparent),
-                                center = Offset(size.width * 0.30f, size.height * 0.86f),
-                                radius = size.width * 0.65f
-                            ),
-                            center = Offset(size.width * 0.30f, size.height * 0.86f),
-                            radius = size.width * 0.65f
-                        )
-                    }
-                }
                 content()
             }
         }
     }
 }
 
+private val GlassBorderStroke = BorderStroke(
+    1.dp,
+    Brush.linearGradient(
+        colors = listOf(
+            Color(0x66FFFFFF),
+            Color(0x18FFFFFF),
+            Color(0x38FFFFFF)
+        )
+    )
+)
+
 fun AppThemePalette.cardBorderStroke(): BorderStroke? {
     return if (isGlass) {
-        BorderStroke(
-            1.dp,
-            Brush.linearGradient(
-                colors = listOf(
-                    Color(0x66FFFFFF),
-                    Color(0x18FFFFFF),
-                    Color(0x38FFFFFF)
-                )
-            )
-        )
+        GlassBorderStroke
     } else {
         cardBorder?.let { BorderStroke(1.dp, it) }
     }

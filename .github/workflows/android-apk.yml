@@ -29,14 +29,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
-        run: gradle assembleDebug
+      - name: Build release APK
+        run: gradle assembleRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: GradeFlow-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: GradeFlow-apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release on main
@@ -45,7 +45,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${{ github.run_number }}"
-          cp app/build/outputs/apk/debug/app-debug.apk GradeFlow.apk
+          cp app/build/outputs/apk/release/app-release.apk GradeFlow.apk
           gh release create "$TAG" GradeFlow.apk \
             --title "GradeFlow $TAG" \
-            --notes "Автоматическая сборка APK из ветки main."
+            --notes "Оптимизированная Release-сборка GradeFlow APK."

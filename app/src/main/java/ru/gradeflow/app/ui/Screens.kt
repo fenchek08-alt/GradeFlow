@@ -4,7 +4,20 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -221,7 +234,7 @@ fun HomeTab(
                     fontWeight = FontWeight.SemiBold
                 )
             }
-            items(recentGrades, key = { it.id }) { grade ->
+            items(recentGrades, key = { it.id }, contentType = { "grade_row" }) { grade ->
                 GradeRow(grade, palette)
             }
         }
@@ -306,7 +319,7 @@ fun GradesTab(
                     )
                 }
             } else {
-                items(subjectModels, key = { it.subject }) { model ->
+                items(subjectModels, key = { it.subject }, contentType = { "subject_card" }) { model ->
                     SubjectGradesCard(model = model, palette = palette)
                 }
             }
@@ -321,7 +334,7 @@ fun GradesTab(
                     )
                 }
             } else {
-                items(quarterModels, key = { it.subject }) { model ->
+                items(quarterModels, key = { it.subject }, contentType = { "quarter_card" }) { model ->
                     QuarterSubjectCard(model = model, palette = palette)
                 }
             }
@@ -356,7 +369,7 @@ fun HomeworkTab(
                 )
             }
         } else {
-            items(homework, key = { it.id }) { item ->
+            items(homework, key = { it.id }, contentType = { "hw_card" }) { item ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
                     border = palette.cardBorderStroke(),
@@ -553,7 +566,7 @@ fun StatsTab(
                     fontWeight = FontWeight.SemiBold
                 )
             }
-            items(model.subjectRankings, key = { it.first }) { (subject, avg) ->
+            items(model.subjectRankings, key = { it.first }, contentType = { "ranking_row" }) { (subject, avg) ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
                     border = palette.cardBorderStroke(),
@@ -849,13 +862,18 @@ private fun ScreenHeader(title: String, subtitle: String) {
     }
 }
 
+private val Shape22 = RoundedCornerShape(22.dp)
+private val Shape14 = RoundedCornerShape(14.dp)
+private val Shape12 = RoundedCornerShape(12.dp)
+private val Shape10 = RoundedCornerShape(10.dp)
+
 @Composable
 private fun GradeRow(grade: GradeEntity, palette: AppThemePalette) {
     Card(
         colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
         border = palette.cardBorderStroke(),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        shape = RoundedCornerShape(22.dp),
+        shape = Shape22,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -867,19 +885,20 @@ private fun GradeRow(grade: GradeEntity, palette: AppThemePalette) {
                 Text(grade.subject, color = palette.textPrimary, fontWeight = FontWeight.Medium)
                 Text(grade.dateText, color = palette.textMuted, fontSize = 12.sp)
             }
-            Surface(color = palette.surfaceElevated, shape = RoundedCornerShape(14.dp)) {
-                Text(
-                    grade.mark,
-                    color = markColor(grade.mark, palette.accent, palette.textMuted),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp)
-                )
-            }
+            Text(
+                grade.mark,
+                color = markColor(grade.mark, palette.accent, palette.textMuted),
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .background(palette.surfaceElevated, Shape14)
+                    .padding(horizontal = 15.dp, vertical = 8.dp)
+            )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SubjectGradesCard(
     model: SubjectUiModel,
@@ -891,7 +910,7 @@ private fun SubjectGradesCard(
         colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
         border = palette.cardBorderStroke(),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        shape = RoundedCornerShape(22.dp),
+        shape = Shape22,
         modifier = Modifier
             .fillMaxWidth()
             .clickable { expanded = !expanded }
@@ -916,22 +935,21 @@ private fun SubjectGradesCard(
             }
 
             if (model.grades.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     model.grades.forEach { g ->
-                        Surface(color = palette.surfaceElevated, shape = RoundedCornerShape(10.dp)) {
-                            Text(
-                                g.mark,
-                                color = markColor(g.mark, palette.accent, palette.textMuted),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                            )
-                        }
+                        Text(
+                            g.mark,
+                            color = markColor(g.mark, palette.accent, palette.textMuted),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            modifier = Modifier
+                                .background(palette.surfaceElevated, Shape10)
+                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                        )
                     }
                 }
             }
@@ -957,6 +975,7 @@ private fun SubjectGradesCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuarterSubjectCard(
     model: QuarterSubjectUiModel,
@@ -966,31 +985,30 @@ private fun QuarterSubjectCard(
         colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
         border = palette.cardBorderStroke(),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        shape = RoundedCornerShape(22.dp),
+        shape = Shape22,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(model.subject, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 model.quarters.forEach { q ->
-                    Surface(color = palette.surfaceElevated, shape = RoundedCornerShape(12.dp)) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Text(q.quarterName, color = palette.textMuted, fontSize = 11.sp)
-                            Text(
-                                q.mark,
-                                color = markColor(q.mark, palette.accent, palette.textMuted),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp
-                            )
-                        }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .background(palette.surfaceElevated, Shape12)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(q.quarterName, color = palette.textMuted, fontSize = 11.sp)
+                        Text(
+                            q.mark,
+                            color = markColor(q.mark, palette.accent, palette.textMuted),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp
+                        )
                     }
                 }
             }

@@ -1,9 +1,15 @@
 package ru.gradeflow.app.data
 
+import androidx.compose.runtime.Immutable
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "grades")
+@Immutable
+@Entity(
+    tableName = "grades",
+    indices = [Index(value = ["subject"])]
+)
 data class GradeEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val subject: String,
@@ -13,6 +19,7 @@ data class GradeEntity(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "subject_summaries")
 data class SubjectSummaryEntity(
     @PrimaryKey val subject: String,
@@ -22,7 +29,11 @@ data class SubjectSummaryEntity(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "quarter_grades")
+@Immutable
+@Entity(
+    tableName = "quarter_grades",
+    indices = [Index(value = ["subject"])]
+)
 data class QuarterGradeEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val subject: String,

@@ -25,6 +25,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import ru.gradeflow.app.sync.KiasuoParser
 import ru.gradeflow.app.sync.ParsedKiasuoData
 
@@ -41,6 +44,20 @@ fun KiasuoWebViewScreen(
     var progress by remember { mutableStateOf(0) }
     var statusBanner by remember { mutableStateOf("Войди через Госуслуги и открой «Успеваемость»") }
     var isExtracting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewRef?.apply {
+                stopLoading()
+                loadUrl("about:blank")
+                clearHistory()
+                removeAllViews()
+                destroy()
+            }
+            webViewRef = null
+        }
+    }
 
     fun triggerExtraction(wv: WebView?, isAuto: Boolean) {
         if (wv == null) return
@@ -53,18 +70,22 @@ fun KiasuoWebViewScreen(
         }
         isExtracting = true
         wv.evaluateJavascript(KiasuoParser.EXTRACTION_JS) { result ->
-            isExtracting = false
-            val parsed = KiasuoParser.parseWebViewResult(result ?: "")
-            if (parsed != null) {
-                onDataExtracted(parsed)
-                val count = parsed.grades.size + parsed.quarterGrades.size
-                statusBanner = if (parsed.pageType == "quarter") {
-                    "Сохранены четвертные оценки ($count)"
-                } else {
-                    "Синхронизировано оценок: $count"
+            scope.launch {
+                val parsed = withContext(Dispatchers.Default) {
+                    KiasuoParser.parseWebViewResult(result ?: "")
                 }
-            } else if (!isAuto) {
-                statusBanner = "Оценки на этой странице не найдены. Открой раздел «Успеваемость»."
+                isExtracting = false
+                if (parsed != null) {
+                    onDataExtracted(parsed)
+                    val count = parsed.grades.size + parsed.quarterGrades.size
+                    statusBanner = if (parsed.pageType == "quarter") {
+                        "Сохранены четвертные оценки ($count)"
+                    } else {
+                        "Синхронизировано оценок: $count"
+                    }
+                } else if (!isAuto) {
+                    statusBanner = "Оценки на этой странице не найдены. Открой раздел «Успеваемость»."
+                }
             }
         }
     }

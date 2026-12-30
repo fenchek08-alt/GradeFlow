@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Rounded card badge in center -->
+    <path
+        android:fillColor="#FF2C2734"
+        android:pathData="M30,24L78,24A8,8 0 0,1 86,32L86,76A8,8 0 0,1 78,84L30,84A8,8 0 0,1 22,76L22,32A8,8 0 0,1 30,24Z" />
+
+    <!-- Subtle purple top accent bar -->
+    <path
+        android:fillColor="#FFD0BCFF"
+        android:pathData="M32,32L76,32A2,2 0 0,1 78,34L78,36A2,2 0 0,1 76,38L32,38A2,2 0 0,1 30,36L30,34A2,2 0 0,1 32,32Z" />
+
+    <!-- Rising flow / trend line -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF9CE6A8"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M32,68 L45,56 L56,62 L75,44" />
+
+    <!-- Arrow head / star dot at peak -->
+    <path
+        android:fillColor="#FFD0BCFF"
+        android:pathData="M75,44m-4.5,0a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0" />
+
+    <!-- Bottom indicator bars -->
+    <path
+        android:fillColor="#FF4A4158"
+        android:pathData="M32,74L54,74A2,2 0 0,1 56,76L56,76A2,2 0 0,1 54,78L32,78A2,2 0 0,1 30,76L30,76A2,2 0 0,1 32,74Z" />
+</vector>

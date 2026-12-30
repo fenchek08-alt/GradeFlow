@@ -18,8 +18,9 @@ import androidx.compose.ui.unit.sp
 import ru.gradeflow.app.data.GradeEntity
 import ru.gradeflow.app.data.QuarterGradeEntity
 import ru.gradeflow.app.data.SubjectSummaryEntity
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -133,7 +134,7 @@ fun HomeTab(
             item {
                 Text("Последние отметки", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
-            items(grades.take(15)) { grade ->
+            items(grades.take(15), key = { it.id }) { grade ->
                 GradeRow(grade)
             }
         }
@@ -194,7 +195,7 @@ fun GradesTab(
                     )
                 }
             } else {
-                items(allSubjects) { subject ->
+                items(allSubjects, key = { it }) { subject ->
                     val subjectGrades = groupedGrades[subject].orEmpty()
                     val summary = summaryMap[subject]
                     SubjectGradesCard(
@@ -214,7 +215,7 @@ fun GradesTab(
                     )
                 }
             } else {
-                items(groupedQuarters.keys.sorted()) { subject ->
+                items(groupedQuarters.keys.sorted(), key = { it }) { subject ->
                     QuarterSubjectCard(
                         subject = subject,
                         quarters = groupedQuarters[subject].orEmpty()
@@ -327,7 +328,7 @@ fun StatsTab(
             item {
                 Text("Рейтинг предметов", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             }
-            items(subjectAvgs) { (subject, avg) ->
+            items(subjectAvgs, key = { it.first }) { (subject, avg) ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = SurfaceCard),
                     shape = RoundedCornerShape(18.dp),
@@ -526,7 +527,7 @@ private fun SubjectGradesCard(
 
             if (grades.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(grades) { g ->
+                    items(grades, key = { it.id }) { g ->
                         Surface(color = SurfaceElevated, shape = RoundedCornerShape(10.dp)) {
                             Text(
                                 g.mark,
@@ -569,7 +570,7 @@ private fun QuarterSubjectCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(subject, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(quarters) { q ->
+                items(quarters, key = { it.id }) { q ->
                     Surface(color = SurfaceElevated, shape = RoundedCornerShape(12.dp)) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -615,6 +616,10 @@ private fun EmptySectionCard(
     }
 }
 
+private val TIME_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm", Locale.getDefault())
+        .withZone(ZoneId.systemDefault())
+
 private fun formatTime(millis: Long): String {
-    return SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(millis))
+    return TIME_FORMATTER.format(Instant.ofEpochMilli(millis))
 }

@@ -39,6 +39,7 @@ fun KiasuoWebViewScreen(
     onClose: () -> Unit,
     onDataExtracted: (ParsedKiasuoData) -> Unit
 ) {
+    val palette = LocalAppPalette.current
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var currentUrl by remember { mutableStateOf(KIASUO_PWA_URL) }
     var progress by remember { mutableStateOf(0) }
@@ -100,9 +101,9 @@ fun KiasuoWebViewScreen(
     }
 
     Scaffold(
-        containerColor = Bg,
+        containerColor = palette.bgTop,
         topBar = {
-            Surface(color = SurfaceCard) {
+            Surface(color = palette.surfaceCard) {
                 Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
                     Row(
                         modifier = Modifier
@@ -119,7 +120,7 @@ fun KiasuoWebViewScreen(
                                 val wv = webViewRef
                                 if (wv != null && wv.canGoBack()) wv.goBack() else onClose()
                             }) {
-                                Icon(Icons.Default.ArrowBack, contentDescription = "Назад", tint = TextPrimary)
+                                Icon(Icons.Default.ArrowBack, contentDescription = "Назад", tint = palette.textPrimary)
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -131,7 +132,7 @@ fun KiasuoWebViewScreen(
                                 )
                                 Text(
                                     currentUrl,
-                                    color = TextMuted,
+                                    color = palette.textMuted,
                                     fontSize = 11.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -141,21 +142,21 @@ fun KiasuoWebViewScreen(
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { webViewRef?.reload() }) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Обновить", tint = TextPrimary)
+                                Icon(Icons.Default.Refresh, contentDescription = "Обновить", tint = palette.textPrimary)
                             }
                             Button(
                                 onClick = { triggerExtraction(webViewRef, isAuto = false) },
                                 enabled = !isExtracting,
                                 shape = RoundedCornerShape(14.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Purple, contentColor = PurpleDark)
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent)
                             ) {
                                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Сохранить", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
                             IconButton(onClick = onClose) {
-                                Icon(Icons.Default.Close, contentDescription = "Закрыть", tint = TextMuted)
+                                Icon(Icons.Default.Close, contentDescription = "Закрыть", tint = palette.textMuted)
                             }
                         }
                     }
@@ -164,18 +165,18 @@ fun KiasuoWebViewScreen(
                         LinearProgressIndicator(
                             progress = { progress / 100f },
                             modifier = Modifier.fillMaxWidth().height(2.dp),
-                            color = Purple,
-                            trackColor = SurfaceElevated
+                            color = palette.accent,
+                            trackColor = palette.surfaceElevated
                         )
                     }
 
                     Surface(
-                        color = SurfaceElevated,
+                        color = palette.surfaceElevated,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = statusBanner,
-                            color = Purple,
+                            color = palette.accent,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                         )

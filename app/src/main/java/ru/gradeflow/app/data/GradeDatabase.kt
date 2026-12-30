@@ -55,9 +55,27 @@ class SyncPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_IS_DEMO, false)
         set(value) = prefs.edit().putBoolean(KEY_IS_DEMO, value).apply()
 
+    var themeId: String
+        get() = prefs.getString(KEY_THEME_ID, "purple") ?: "purple"
+        set(value) = prefs.edit().putString(KEY_THEME_ID, value).apply()
+
+    /**
+     * Auto-sync interval in minutes (0 = off, 5, 10, 15).
+     */
+    var autoSyncMinutes: Int
+        get() = prefs.getInt(KEY_AUTO_SYNC_MINUTES, 10)
+        set(value) = prefs.edit().putInt(KEY_AUTO_SYNC_MINUTES, value).apply()
+
+    var hasActiveSession: Boolean
+        get() = prefs.getBoolean(KEY_HAS_SESSION, false)
+        set(value) = prefs.edit().putBoolean(KEY_HAS_SESSION, value).apply()
+
     companion object {
         private const val KEY_LAST_SYNC_TIME = "last_sync_time"
         private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
         private const val KEY_IS_DEMO = "is_demo"
+        private const val KEY_THEME_ID = "theme_id"
+        private const val KEY_AUTO_SYNC_MINUTES = "auto_sync_minutes"
+        private const val KEY_HAS_SESSION = "has_session"
     }
 }

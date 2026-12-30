@@ -1,10 +1,14 @@
 package ru.gradeflow.app.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -12,16 +16,44 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import ru.gradeflow.app.BuildConfig
 import ru.gradeflow.app.data.GradeEntity
 import ru.gradeflow.app.data.QuarterGradeEntity
 import ru.gradeflow.app.data.SubjectSummaryEntity
+import ru.gradeflow.app.update.ReleaseInfo
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+@Immutable
+data class SubjectUiModel(
+    val subject: String,
+    val metaText: String,
+    val grades: List<GradeEntity>
+)
+
+@Immutable
+data class QuarterSubjectUiModel(
+    val subject: String,
+    val quarters: List<QuarterGradeEntity>
+)
+
+@Immutable
+data class StatsUiModel(
+    val overallAvgText: String,
+    val totalGrades: Int,
+    val counts: List<Pair<Int, Float>>,
+    val countNumbers: List<Int>,
+    val subjectRankings: List<Pair<String, Double>>
+)
 
 @Composable
 fun HomeTab(
@@ -30,31 +62,44 @@ fun HomeTab(
     lastSyncTime: Long,
     lastSyncStatus: String,
     isDemoData: Boolean,
+    isAutoSyncing: Boolean,
+    hasActiveSession: Boolean,
+    onSilentSync: () -> Unit,
     onOpenKiasuo: () -> Unit,
     onLoadDemo: () -> Unit
 ) {
-    val overallAvg = remember(grades, summaries) {
-        val numeric = grades.mapNotNull { it.mark.toIntOrNull() }
-        if (numeric.isNotEmpty()) {
-            numeric.average()
-        } else {
-            val avgs = summaries.mapNotNull { it.personalAverage }
-            if (avgs.isNotEmpty()) avgs.average() else null
+    val palette = LocalAppPalette.current
+    val overallAvgText by produceState("—", grades, summaries) {
+        value = withContext(Dispatchers.Default) {
+            val numeric = grades.mapNotNull { it.mark.toIntOrNull() }
+            val avg = if (numeric.isNotEmpty()) {
+                numeric.average()
+            } else {
+                summaries.mapNotNull { it.personalAverage }.takeIf { it.isNotEmpty() }?.average()
+            }
+            avg?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
         }
     }
+
+    val recentGrades = remember(grades) { grades.take(15) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
-            ScreenHeader(title = "Добрый день", subtitle = "GradeFlow")
+        item(key = "header") {
+            ScreenHeader(
+                title = "Добрый день",
+                subtitle = if (isAutoSyncing) "Синхронизация..." else "GradeFlow"
+            )
         }
 
-        item {
+        item(key = "avg_card") {
             Card(
-                colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                colors = CardDefaults.cardColors(containerColor = palette.surfaceElevated),
+                border = palette.cardBorderStroke(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 shape = RoundedCornerShape(28.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -64,9 +109,9 @@ fun HomeTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("СРЕДНИЙ БАЛЛ", color = TextMuted, fontSize = 12.sp)
+                        Text("СРЕДНИЙ БАЛЛ", color = palette.textMuted, fontSize = 12.sp)
                         if (isDemoData) {
-                            Surface(color = SurfaceCard, shape = RoundedCornerShape(10.dp)) {
+                            Surface(color = palette.surfaceCard, shape = RoundedCornerShape(10.dp)) {
                                 Text(
                                     "ДЕМО",
                                     color = WarnYellow,
@@ -78,64 +123,95 @@ fun HomeTab(
                         }
                     }
                     Text(
-                        overallAvg?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
-                        color = Purple,
+                        overallAvgText,
+                        color = palette.accent,
                         fontSize = 42.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         if (lastSyncTime > 0L) "Обновлено: ${formatTime(lastSyncTime)}"
                         else lastSyncStatus,
-                        color = TextMuted,
+                        color = palette.textMuted,
                         fontSize = 13.sp
                     )
                     Spacer(Modifier.height(4.dp))
-                    Button(
-                        onClick = onOpenKiasuo,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Purple, contentColor = PurpleDark),
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (grades.isEmpty() || isDemoData) "Подключить КИАСУО" else "Обновить из КИАСУО",
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        if (hasActiveSession) {
+                            Button(
+                                onClick = onSilentSync,
+                                enabled = !isAutoSyncing,
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.accent,
+                                    contentColor = palette.onAccent
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isAutoSyncing) "Обновляем..." else "Обновить", fontWeight = FontWeight.SemiBold)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenKiasuo,
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.5f))
+                            ) {
+                                Text("КИАСУО", color = palette.accent)
+                            }
+                        } else {
+                            Button(
+                                onClick = onOpenKiasuo,
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.accent,
+                                    contentColor = palette.onAccent
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Подключить КИАСУО", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                     }
                 }
             }
         }
 
-        if (grades.isEmpty()) {
-            item {
+        if (recentGrades.isEmpty()) {
+            item(key = "empty_home") {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = SurfaceCard),
+                    colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+                    border = palette.cardBorderStroke(),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Оценки пока не загружены", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                         Text(
-                            "Нажми «Подключить КИАСУО», войди через Госуслуги в официальном окне и нажми «Сохранить». Оценки сохранятся на телефоне и будут открываться без интернета.",
-                            color = TextMuted,
+                            "Войди один раз через КИАСУО — дальше приложение будет обновлять оценки автоматически в фоне.",
+                            color = palette.textMuted,
                             fontSize = 13.sp
                         )
                         OutlinedButton(
                             onClick = onLoadDemo,
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("Показать демо-оценки", color = Purple)
+                            Text("Показать демо-оценки", color = palette.accent)
                         }
                     }
                 }
             }
         } else {
-            item {
+            item(key = "recent_title") {
                 Text("Последние отметки", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
-            items(grades.take(15), key = { it.id }) { grade ->
-                GradeRow(grade)
+            items(recentGrades, key = { it.id }) { grade ->
+                GradeRow(grade, palette)
             }
         }
     }
@@ -148,24 +224,47 @@ fun GradesTab(
     quarterGrades: List<QuarterGradeEntity>,
     onOpenKiasuo: () -> Unit
 ) {
-    var mode by remember { mutableIntStateOf(0) } // 0 = Успеваемость, 1 = Четвертные
-    val groupedGrades = remember(grades) { grades.groupBy { it.subject } }
-    val summaryMap = remember(summaries) { summaries.associateBy { it.subject } }
-    val allSubjects = remember(groupedGrades, summaryMap) {
-        (groupedGrades.keys + summaryMap.keys).distinct().sorted()
+    val palette = LocalAppPalette.current
+    var mode by remember { mutableIntStateOf(0) }
+
+    val subjectModels by produceState(emptyList(), grades, summaries) {
+        value = withContext(Dispatchers.Default) {
+            val grouped = grades.groupBy { it.subject }
+            val summaryMap = summaries.associateBy { it.subject }
+            (grouped.keys + summaryMap.keys).distinct().sorted().map { subj ->
+                val list = grouped[subj].orEmpty()
+                val sum = summaryMap[subj]
+                val avg = sum?.personalAverage ?: list.mapNotNull { it.mark.toIntOrNull() }
+                    .takeIf { it.isNotEmpty() }?.average()
+                val meta = buildList {
+                    avg?.let { add("Ср. балл: ${String.format(Locale.US, "%.2f", it)}") }
+                    sum?.classAverage?.let { add("Класс: ${String.format(Locale.US, "%.2f", it)}") }
+                    sum?.predictedMark?.let { add("Прогноз: $it") }
+                }.joinToString(" • ")
+                SubjectUiModel(subject = subj, metaText = meta, grades = list)
+            }
+        }
     }
-    val groupedQuarters = remember(quarterGrades) { quarterGrades.groupBy { it.subject } }
+
+    val quarterModels by produceState(emptyList(), quarterGrades) {
+        value = withContext(Dispatchers.Default) {
+            val grouped = quarterGrades.groupBy { it.subject }
+            grouped.keys.sorted().map { subj ->
+                QuarterSubjectUiModel(subject = subj, quarters = grouped[subj].orEmpty())
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
+        item(key = "grades_header") {
             ScreenHeader(title = "Мои оценки", subtitle = "GradeFlow")
         }
 
-        item {
+        item(key = "grades_switcher") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -186,40 +285,33 @@ fun GradesTab(
         }
 
         if (mode == 0) {
-            if (allSubjects.isEmpty()) {
-                item {
+            if (subjectModels.isEmpty()) {
+                item(key = "empty_current") {
                     EmptySectionCard(
                         title = "Нет данных об успеваемости",
                         body = "Открой КИАСУО, перейди в «Успеваемость» и нажми «Сохранить».",
+                        palette = palette,
                         onOpenKiasuo = onOpenKiasuo
                     )
                 }
             } else {
-                items(allSubjects, key = { it }) { subject ->
-                    val subjectGrades = groupedGrades[subject].orEmpty()
-                    val summary = summaryMap[subject]
-                    SubjectGradesCard(
-                        subject = subject,
-                        grades = subjectGrades,
-                        summary = summary
-                    )
+                items(subjectModels, key = { it.subject }) { model ->
+                    SubjectGradesCard(model = model, palette = palette)
                 }
             }
         } else {
-            if (groupedQuarters.isEmpty()) {
-                item {
+            if (quarterModels.isEmpty()) {
+                item(key = "empty_quarter") {
                     EmptySectionCard(
                         title = "Нет четвертных оценок",
                         body = "Открой раздел «Четвертные оценки» в КИАСУО и нажми «Сохранить».",
+                        palette = palette,
                         onOpenKiasuo = onOpenKiasuo
                     )
                 }
             } else {
-                items(groupedQuarters.keys.sorted(), key = { it }) { subject ->
-                    QuarterSubjectCard(
-                        subject = subject,
-                        quarters = groupedQuarters[subject].orEmpty()
-                    )
+                items(quarterModels, key = { it.subject }) { model ->
+                    QuarterSubjectCard(model = model, palette = palette)
                 }
             }
         }
@@ -231,39 +323,56 @@ fun StatsTab(
     grades: List<GradeEntity>,
     summaries: List<SubjectSummaryEntity>
 ) {
-    val numericGrades = remember(grades) { grades.mapNotNull { it.mark.toIntOrNull() } }
-    val overallAvg = remember(numericGrades) {
-        if (numericGrades.isNotEmpty()) numericGrades.average() else null
-    }
-    val counts = remember(numericGrades) {
-        listOf(5, 4, 3, 2).associateWith { target -> numericGrades.count { it == target } }
-    }
-    val totalNumeric = numericGrades.size.coerceAtLeast(1)
+    val palette = LocalAppPalette.current
+    val stats by produceState<StatsUiModel?>(null, grades, summaries) {
+        value = withContext(Dispatchers.Default) {
+            val numeric = grades.mapNotNull { it.mark.toIntOrNull() }
+            val overallAvgText = if (numeric.isNotEmpty()) {
+                String.format(Locale.US, "%.2f", numeric.average())
+            } else {
+                "—"
+            }
+            val total = numeric.size.coerceAtLeast(1).toFloat()
+            val marks = listOf(5, 4, 3, 2)
+            val countNums = marks.map { m -> numeric.count { it == m } }
+            val counts = marks.zip(countNums.map { it.toFloat() / total })
 
-    val subjectAvgs = remember(grades, summaries) {
-        val grouped = grades.groupBy { it.subject }
-        val subjects = (grouped.keys + summaries.map { it.subject }).distinct()
-        subjects.mapNotNull { subj ->
-            val fromSummary = summaries.firstOrNull { it.subject == subj }?.personalAverage
-            val fromMarks = grouped[subj]?.mapNotNull { it.mark.toIntOrNull() }
-                ?.takeIf { it.isNotEmpty() }?.average()
-            val avg = fromSummary ?: fromMarks
-            if (avg != null) subj to avg else null
-        }.sortedByDescending { it.second }
+            val grouped = grades.groupBy { it.subject }
+            val subjects = (grouped.keys + summaries.map { it.subject }).distinct()
+            val rankings = subjects.mapNotNull { subj ->
+                val fromSummary = summaries.firstOrNull { it.subject == subj }?.personalAverage
+                val fromMarks = grouped[subj]?.mapNotNull { it.mark.toIntOrNull() }
+                    ?.takeIf { it.isNotEmpty() }?.average()
+                val avg = fromSummary ?: fromMarks
+                if (avg != null) subj to avg else null
+            }.sortedByDescending { it.second }
+
+            StatsUiModel(
+                overallAvgText = overallAvgText,
+                totalGrades = grades.size,
+                counts = counts,
+                countNumbers = countNums,
+                subjectRankings = rankings
+            )
+        }
     }
+
+    val model = stats ?: return
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
+        item(key = "stats_header") {
             ScreenHeader(title = "Статистика", subtitle = "GradeFlow")
         }
 
-        item {
+        item(key = "stats_summary") {
             Card(
-                colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
+                colors = CardDefaults.cardColors(containerColor = palette.surfaceElevated),
+                border = palette.cardBorderStroke(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 shape = RoundedCornerShape(26.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -273,33 +382,35 @@ fun StatsTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("ОБЩИЙ СРЕДНИЙ БАЛЛ", color = TextMuted, fontSize = 11.sp)
+                        Text("ОБЩИЙ СРЕДНИЙ БАЛЛ", color = palette.textMuted, fontSize = 11.sp)
                         Text(
-                            overallAvg?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
-                            color = Purple,
+                            model.overallAvgText,
+                            color = palette.accent,
                             fontSize = 38.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("Всего оценок", color = TextMuted, fontSize = 12.sp)
-                        Text("${grades.size}", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Text("Всего оценок", color = palette.textMuted, fontSize = 12.sp)
+                        Text("${model.totalGrades}", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
 
-        item {
+        item(key = "stats_dist") {
             Card(
-                colors = CardDefaults.cardColors(containerColor = SurfaceCard),
+                colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+                border = palette.cardBorderStroke(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Распределение оценок", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    listOf(5, 4, 3, 2).forEach { mark ->
-                        val c = counts[mark] ?: 0
-                        val fraction = c.toFloat() / totalNumeric.toFloat()
+                    model.counts.forEachIndexed { idx, (mark, fraction) ->
+                        val c = model.countNumbers[idx]
+                        val mColor = markColor(mark.toString(), palette.accent, palette.textMuted)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -307,30 +418,32 @@ fun StatsTab(
                         ) {
                             Text(
                                 "$mark",
-                                color = markColor(mark.toString()),
+                                color = mColor,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.width(18.dp)
                             )
                             LinearProgressIndicator(
                                 progress = { fraction },
-                                color = markColor(mark.toString()),
-                                trackColor = SurfaceElevated,
+                                color = mColor,
+                                trackColor = palette.surfaceElevated,
                                 modifier = Modifier.weight(1f).height(8.dp)
                             )
-                            Text("$c", color = TextMuted, fontSize = 13.sp, modifier = Modifier.width(28.dp))
+                            Text("$c", color = palette.textMuted, fontSize = 13.sp, modifier = Modifier.width(28.dp))
                         }
                     }
                 }
             }
         }
 
-        if (subjectAvgs.isNotEmpty()) {
-            item {
+        if (model.subjectRankings.isNotEmpty()) {
+            item(key = "stats_ranking_title") {
                 Text("Рейтинг предметов", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             }
-            items(subjectAvgs, key = { it.first }) { (subject, avg) ->
+            items(model.subjectRankings, key = { it.first }) { (subject, avg) ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = SurfaceCard),
+                    colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+                    border = palette.cardBorderStroke(),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -344,7 +457,7 @@ fun StatsTab(
                             String.format(Locale.US, "%.2f", avg),
                             color = when {
                                 avg >= 4.5 -> GoodGreen
-                                avg >= 3.5 -> Purple
+                                avg >= 3.5 -> palette.accent
                                 avg >= 2.5 -> WarnYellow
                                 else -> BadRed
                             },
@@ -363,40 +476,117 @@ fun SettingsTab(
     lastSyncTime: Long,
     lastSyncStatus: String,
     isDemoData: Boolean,
+    currentThemeId: String,
+    autoSyncMinutes: Int,
+    updateStatus: String,
+    availableRelease: ReleaseInfo?,
+    downloadProgress: Float?,
+    onSelectTheme: (String) -> Unit,
+    onSelectAutoSync: (Int) -> Unit,
+    onCheckUpdates: () -> Unit,
+    onInstallUpdate: (ReleaseInfo) -> Unit,
     onOpenKiasuo: () -> Unit,
     onClearGrades: () -> Unit,
     onResetBrowserSession: () -> Unit
 ) {
+    val palette = LocalAppPalette.current
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
+        item(key = "settings_header") {
             ScreenHeader(title = "Настройки", subtitle = "GradeFlow")
         }
 
-        item {
+        item(key = "settings_theme") {
             Card(
-                colors = CardDefaults.cardColors(containerColor = SurfaceCard),
+                colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+                border = palette.cardBorderStroke(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Оформление", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AppThemes.forEach { theme ->
+                            val selected = theme.id == currentThemeId
+                            Surface(
+                                color = if (selected) palette.surfaceElevated else palette.bgTop.copy(alpha = 0.5f),
+                                border = BorderStroke(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) palette.accent else theme.accent.copy(alpha = 0.35f)
+                                ),
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.clickable { onSelectTheme(theme.id) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(theme.accent)
+                                    )
+                                    Text(
+                                        theme.title,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "settings_sync") {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+                border = palette.cardBorderStroke(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Синхронизация с КИАСУО", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                    Text("Статус: $lastSyncStatus", color = Purple, fontSize = 13.sp)
+                    Text("Статус: $lastSyncStatus", color = palette.accent, fontSize = 13.sp)
                     if (lastSyncTime > 0L) {
-                        Text("Последнее обновление: ${formatTime(lastSyncTime)}", color = TextMuted, fontSize = 13.sp)
+                        Text("Последнее обновление: ${formatTime(lastSyncTime)}", color = palette.textMuted, fontSize = 13.sp)
                     }
                     if (isDemoData) {
                         Text("Сейчас отображаются демонстрационные данные.", color = WarnYellow, fontSize = 12.sp)
                     }
-                    Text("Фоновая проверка: WorkManager (раз в 15 мин)", color = TextMuted, fontSize = 12.sp)
-                    Spacer(Modifier.height(4.dp))
+
+                    Text("Автообновление (пока открыто приложение):", color = palette.textMuted, fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(0 to "Выкл", 5 to "5 мин", 10 to "10 мин", 15 to "15 мин").forEach { (mins, label) ->
+                            FilterChip(
+                                selected = autoSyncMinutes == mins,
+                                onClick = { onSelectAutoSync(mins) },
+                                label = { Text(label, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+
                     Button(
                         onClick = onOpenKiasuo,
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Purple, contentColor = PurpleDark),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Открыть дневник КИАСУО", fontWeight = FontWeight.SemiBold)
@@ -405,9 +595,61 @@ fun SettingsTab(
             }
         }
 
-        item {
+        item(key = "settings_update") {
             Card(
-                colors = CardDefaults.cardColors(containerColor = SurfaceCard),
+                colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+                border = palette.cardBorderStroke(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Обновление приложения", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                    Text("Текущая версия: ${BuildConfig.VERSION_NAME} (сборка ${BuildConfig.VERSION_CODE})", color = palette.textMuted, fontSize = 13.sp)
+                    if (updateStatus.isNotBlank()) {
+                        Text(updateStatus, color = palette.accent, fontSize = 13.sp)
+                    }
+                    if (downloadProgress != null) {
+                        LinearProgressIndicator(
+                            progress = { downloadProgress },
+                            color = palette.accent,
+                            trackColor = palette.surfaceElevated,
+                            modifier = Modifier.fillMaxWidth().height(6.dp)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onCheckUpdates,
+                            enabled = downloadProgress == null,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Проверить", color = palette.accent)
+                        }
+                        if (availableRelease != null && availableRelease.isNewer) {
+                            Button(
+                                onClick = { onInstallUpdate(availableRelease) },
+                                enabled = downloadProgress == null,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Установить ${availableRelease.tagName}", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "settings_security") {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+                border = palette.cardBorderStroke(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -415,7 +657,7 @@ fun SettingsTab(
                     Text("Безопасность и данные", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                     Text(
                         "Приложение не запрашивает, не видит и не сохраняет пароль от Госуслуг. Вход выполняется напрямую на официальном сайте КИАСУО.",
-                        color = TextMuted,
+                        color = palette.textMuted,
                         fontSize = 13.sp
                     )
                     OutlinedButton(
@@ -423,7 +665,7 @@ fun SettingsTab(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Выйти из сессии браузера (cookies)", color = TextPrimary)
+                        Text("Выйти из сессии браузера (cookies)", color = palette.textPrimary)
                     }
                     OutlinedButton(
                         onClick = onClearGrades,
@@ -442,23 +684,26 @@ fun SettingsTab(
 
 @Composable
 private fun ScreenHeader(title: String, subtitle: String) {
+    val palette = LocalAppPalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column {
-            Text(subtitle, color = Purple, fontSize = 14.sp)
+            Text(subtitle, color = palette.accent, fontSize = 14.sp)
             Text(title, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
         }
-        Icon(Icons.Default.School, contentDescription = null, tint = Purple, modifier = Modifier.size(30.dp))
+        Icon(Icons.Default.School, contentDescription = null, tint = palette.accent, modifier = Modifier.size(30.dp))
     }
 }
 
 @Composable
-private fun GradeRow(grade: GradeEntity) {
+private fun GradeRow(grade: GradeEntity, palette: AppThemePalette) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = SurfaceCard),
+        colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+        border = palette.cardBorderStroke(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         shape = RoundedCornerShape(22.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -469,12 +714,12 @@ private fun GradeRow(grade: GradeEntity) {
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.weight(1f)) {
                 Text(grade.subject, fontWeight = FontWeight.Medium)
-                Text(grade.dateText, color = TextMuted, fontSize = 12.sp)
+                Text(grade.dateText, color = palette.textMuted, fontSize = 12.sp)
             }
-            Surface(color = SurfaceElevated, shape = RoundedCornerShape(14.dp)) {
+            Surface(color = palette.surfaceElevated, shape = RoundedCornerShape(14.dp)) {
                 Text(
                     grade.mark,
-                    color = markColor(grade.mark),
+                    color = markColor(grade.mark, palette.accent, palette.textMuted),
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp)
@@ -486,16 +731,15 @@ private fun GradeRow(grade: GradeEntity) {
 
 @Composable
 private fun SubjectGradesCard(
-    subject: String,
-    grades: List<GradeEntity>,
-    summary: SubjectSummaryEntity?
+    model: SubjectUiModel,
+    palette: AppThemePalette
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val avg = summary?.personalAverage ?: grades.mapNotNull { it.mark.toIntOrNull() }
-        .takeIf { it.isNotEmpty() }?.average()
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = SurfaceCard),
+        colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+        border = palette.cardBorderStroke(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         shape = RoundedCornerShape(22.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -508,30 +752,30 @@ private fun SubjectGradesCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(subject, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    val meta = buildList {
-                        avg?.let { add("Ср. балл: ${String.format(Locale.US, "%.2f", it)}") }
-                        summary?.classAverage?.let { add("Класс: ${String.format(Locale.US, "%.2f", it)}") }
-                        summary?.predictedMark?.let { add("Прогноз: $it") }
-                    }.joinToString(" • ")
-                    if (meta.isNotEmpty()) {
-                        Text(meta, color = TextMuted, fontSize = 12.sp)
+                    Text(model.subject, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    if (model.metaText.isNotEmpty()) {
+                        Text(model.metaText, color = palette.textMuted, fontSize = 12.sp)
                     }
                 }
                 Icon(
                     if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = null,
-                    tint = TextMuted
+                    tint = palette.textMuted
                 )
             }
 
-            if (grades.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(grades, key = { it.id }) { g ->
-                        Surface(color = SurfaceElevated, shape = RoundedCornerShape(10.dp)) {
+            if (model.grades.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    model.grades.forEach { g ->
+                        Surface(color = palette.surfaceElevated, shape = RoundedCornerShape(10.dp)) {
                             Text(
                                 g.mark,
-                                color = markColor(g.mark),
+                                color = markColor(g.mark, palette.accent, palette.textMuted),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
@@ -541,15 +785,20 @@ private fun SubjectGradesCard(
                 }
             }
 
-            if (expanded && grades.isNotEmpty()) {
-                HorizontalDivider(color = SurfaceElevated)
-                grades.forEach { g ->
+            if (expanded && model.grades.isNotEmpty()) {
+                HorizontalDivider(color = palette.surfaceElevated)
+                model.grades.forEach { g ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(g.dateText, color = TextMuted, fontSize = 12.sp)
-                        Text(g.mark, color = markColor(g.mark), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(g.dateText, color = palette.textMuted, fontSize = 12.sp)
+                        Text(
+                            g.mark,
+                            color = markColor(g.mark, palette.accent, palette.textMuted),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
                     }
                 }
             }
@@ -559,27 +808,34 @@ private fun SubjectGradesCard(
 
 @Composable
 private fun QuarterSubjectCard(
-    subject: String,
-    quarters: List<QuarterGradeEntity>
+    model: QuarterSubjectUiModel,
+    palette: AppThemePalette
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = SurfaceCard),
+        colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+        border = palette.cardBorderStroke(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         shape = RoundedCornerShape(22.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(subject, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(quarters, key = { it.id }) { q ->
-                    Surface(color = SurfaceElevated, shape = RoundedCornerShape(12.dp)) {
+            Text(model.subject, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                model.quarters.forEach { q ->
+                    Surface(color = palette.surfaceElevated, shape = RoundedCornerShape(12.dp)) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
-                            Text(q.quarterName, color = TextMuted, fontSize = 11.sp)
+                            Text(q.quarterName, color = palette.textMuted, fontSize = 11.sp)
                             Text(
                                 q.mark,
-                                color = markColor(q.mark),
+                                color = markColor(q.mark, palette.accent, palette.textMuted),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp
                             )
@@ -595,20 +851,23 @@ private fun QuarterSubjectCard(
 private fun EmptySectionCard(
     title: String,
     body: String,
+    palette: AppThemePalette,
     onOpenKiasuo: () -> Unit
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = SurfaceCard),
+        colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+        border = palette.cardBorderStroke(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         shape = RoundedCornerShape(22.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            Text(body, color = TextMuted, fontSize = 13.sp)
+            Text(body, color = palette.textMuted, fontSize = 13.sp)
             Button(
                 onClick = onOpenKiasuo,
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Purple, contentColor = PurpleDark)
+                colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent)
             ) {
                 Text("Открыть КИАСУО", fontWeight = FontWeight.SemiBold)
             }

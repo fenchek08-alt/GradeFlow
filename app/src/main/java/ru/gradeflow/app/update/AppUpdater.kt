@@ -32,10 +32,12 @@ object AppUpdater {
 
     suspend fun checkForUpdate(): Result<UpdateCheckResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val conn = (URL("https://api.github.com/repos/$REPO/releases?per_page=1").openConnection() as HttpURLConnection).apply {
+            val conn = (URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection).apply {
+                useCaches = false
                 connectTimeout = 10_000
                 readTimeout = 15_000
                 setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("Cache-Control", "no-cache")
                 setRequestProperty("User-Agent", "GradeFlow-Android/${BuildConfig.VERSION_NAME}")
             }
 
@@ -50,12 +52,7 @@ object AppUpdater {
             }
 
             val jsonStr = conn.inputStream.bufferedReader().use { it.readText() }
-            val array = JSONArray(jsonStr)
-            if (array.length() == 0) {
-                return@runCatching UpdateCheckResult.Unavailable("Релизы пока не опубликованы на GitHub.")
-            }
-
-            val release = array.getJSONObject(0)
+            val release = org.json.JSONObject(jsonStr)
             val tagName = release.optString("tag_name", "")
             val title = release.optString("name", tagName).ifBlank { tagName }
             val notes = release.optString("body", "")

@@ -1,0 +1,82 @@
+package ru.gradeflow.app.data
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+
+@Database(
+    entities = [
+        GradeEntity::class,
+        SubjectSummaryEntity::class,
+        QuarterGradeEntity::class,
+        HomeworkEntity::class
+    ],
+    version = 2,
+    exportSchema = false
+)
+abstract class GradeDatabase : RoomDatabase() {
+    abstract fun gradeDao(): GradeDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: GradeDatabase? = null
+
+        fun getInstance(context: Context): GradeDatabase {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    GradeDatabase::class.java,
+                    "gradeflow.db"
+                )
+                    .fallbackToDestructiveMigration()
+                    .build()
+                    .also { INSTANCE = it }
+            }
+        }
+    }
+}
+
+class SyncPreferences(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences(
+        "gradeflow_sync_prefs",
+        Context.MODE_PRIVATE
+    )
+
+    var lastSyncTime: Long
+        get() = prefs.getLong(KEY_LAST_SYNC_TIME, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_SYNC_TIME, value).apply()
+
+    var lastSyncStatus: String
+        get() = prefs.getString(KEY_LAST_SYNC_STATUS, "Дневник ещё не подключён")
+            ?: "Дневник ещё не подключён"
+        set(value) = prefs.edit().putString(KEY_LAST_SYNC_STATUS, value).apply()
+
+    var isDemoData: Boolean
+        get() = prefs.getBoolean(KEY_IS_DEMO, false)
+        set(value) = prefs.edit().putBoolean(KEY_IS_DEMO, value).apply()
+
+    var themeId: String
+        get() = prefs.getString(KEY_THEME_ID, "purple") ?: "purple"
+        set(value) = prefs.edit().putString(KEY_THEME_ID, value).apply()
+
+    /**
+     * Auto-sync interval in minutes (0 = off, 5, 10, 15).
+     */
+    var autoSyncMinutes: Int
+        get() = prefs.getInt(KEY_AUTO_SYNC_MINUTES, 10)
+        set(value) = prefs.edit().putInt(KEY_AUTO_SYNC_MINUTES, value).apply()
+
+    var hasActiveSession: Boolean
+        get() = prefs.getBoolean(KEY_HAS_SESSION, false)
+        set(value) = prefs.edit().putBoolean(KEY_HAS_SESSION, value).apply()
+
+    companion object {
+        private const val KEY_LAST_SYNC_TIME = "last_sync_time"
+        private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
+        private const val KEY_IS_DEMO = "is_demo"
+        private const val KEY_THEME_ID = "theme_id"
+        private const val KEY_AUTO_SYNC_MINUTES = "auto_sync_minutes"
+        private const val KEY_HAS_SESSION = "has_session"
+    }
+}

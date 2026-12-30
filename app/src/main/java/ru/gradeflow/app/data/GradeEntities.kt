@@ -41,3 +41,17 @@ data class QuarterGradeEntity(
     val mark: String,
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+@Immutable
+@Entity(
+    tableName = "homework",
+    indices = [Index(value = ["subject"])]
+)
+data class HomeworkEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val subject: String,
+    val taskText: String,
+    val dueDateText: String,
+    val isDone: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis()
+)

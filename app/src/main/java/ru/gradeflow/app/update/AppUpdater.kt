@@ -6,7 +6,6 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import org.json.JSONObject
 import ru.gradeflow.app.BuildConfig
 import java.io.File
 import java.io.FileOutputStream
@@ -22,14 +21,39 @@ data class ReleaseInfo(
     val isNewer: Boolean
 )
 
+sealed class UpdateCheckResult {
+    data class Available(val release: ReleaseInfo) : UpdateCheckResult()
+    data class UpToDate(val currentTag: String) : UpdateCheckResult()
+    data class Unavailable(val reason: String) : UpdateCheckResult()
+}
+
 object AppUpdater {
     private const val REPO = "fenchek08-alt/GradeFlow"
 
-    suspend fun checkForUpdate(): Result<ReleaseInfo?> = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdate(): Result<UpdateCheckResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val jsonStr = fetchText("https://api.github.com/repos/$REPO/releases?per_page=1")
+            val conn = (URL("https://api.github.com/repos/$REPO/releases?per_page=1").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "GradeFlow-Android/${BuildConfig.VERSION_NAME}")
+            }
+
+            val code = conn.responseCode
+            if (code == 404) {
+                return@runCatching UpdateCheckResult.Unavailable(
+                    "Репозиторий приватный или релизы ещё не опубликованы. Сделай репозиторий публичным на GitHub, чтобы скачивать обновления в приложении."
+                )
+            }
+            if (code !in 200..299) {
+                throw IllegalStateException("GitHub API HTTP $code")
+            }
+
+            val jsonStr = conn.inputStream.bufferedReader().use { it.readText() }
             val array = JSONArray(jsonStr)
-            if (array.length() == 0) return@runCatching null
+            if (array.length() == 0) {
+                return@runCatching UpdateCheckResult.Unavailable("Релизы пока не опубликованы на GitHub.")
+            }
 
             val release = array.getJSONObject(0)
             val tagName = release.optString("tag_name", "")
@@ -49,17 +73,25 @@ object AppUpdater {
                 }
             }
 
-            if (apkUrl.isBlank()) return@runCatching null
+            if (apkUrl.isBlank()) {
+                return@runCatching UpdateCheckResult.Unavailable("В последнем релизе ($tagName) нет APK-файла.")
+            }
 
             val isNewer = isRemoteVersionNewer(tagName, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
-            ReleaseInfo(
-                tagName = tagName,
-                title = title,
-                notes = notes,
-                apkUrl = apkUrl,
-                apkSizeBytes = apkSize,
-                isNewer = isNewer
-            )
+            if (isNewer) {
+                UpdateCheckResult.Available(
+                    ReleaseInfo(
+                        tagName = tagName,
+                        title = title,
+                        notes = notes,
+                        apkUrl = apkUrl,
+                        apkSizeBytes = apkSize,
+                        isNewer = true
+                    )
+                )
+            } else {
+                UpdateCheckResult.UpToDate(tagName)
+            }
         }
     }
 
@@ -108,20 +140,6 @@ object AppUpdater {
                 context.startActivity(intent)
             }
         }
-    }
-
-    private fun fetchText(urlString: String): String {
-        val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 10_000
-            readTimeout = 15_000
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "GradeFlow-Android/${BuildConfig.VERSION_NAME}")
-        }
-        val code = conn.responseCode
-        if (code !in 200..299) {
-            throw IllegalStateException("GitHub API HTTP $code")
-        }
-        return conn.inputStream.bufferedReader().use { it.readText() }
     }
 
     private fun isRemoteVersionNewer(

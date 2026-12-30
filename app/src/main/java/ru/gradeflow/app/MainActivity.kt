@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MenuBook
@@ -23,10 +24,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.gradeflow.app.data.GradeDatabase
 import ru.gradeflow.app.data.GradeEntity
+import ru.gradeflow.app.data.HomeworkEntity
 import ru.gradeflow.app.data.QuarterGradeEntity
 import ru.gradeflow.app.data.SubjectSummaryEntity
 import ru.gradeflow.app.data.SyncPreferences
@@ -36,12 +39,14 @@ import ru.gradeflow.app.sync.SilentKiasuoSyncRunner
 import ru.gradeflow.app.ui.GradeFlowTheme
 import ru.gradeflow.app.ui.GradesTab
 import ru.gradeflow.app.ui.HomeTab
+import ru.gradeflow.app.ui.HomeworkTab
 import ru.gradeflow.app.ui.KiasuoWebViewScreen
 import ru.gradeflow.app.ui.LocalAppPalette
 import ru.gradeflow.app.ui.SettingsTab
 import ru.gradeflow.app.ui.StatsTab
 import ru.gradeflow.app.update.AppUpdater
 import ru.gradeflow.app.update.ReleaseInfo
+import ru.gradeflow.app.update.UpdateCheckResult
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,6 +70,7 @@ fun GradeFlowRoot() {
     val grades by dao.observeAllGrades().collectAsState(initial = emptyList())
     val summaries by dao.observeSubjectSummaries().collectAsState(initial = emptyList())
     val quarterGrades by dao.observeQuarterGrades().collectAsState(initial = emptyList())
+    val homework by dao.observeHomework().collectAsState(initial = emptyList())
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showKiasuoBrowser by remember { mutableStateOf(false) }
@@ -82,12 +88,17 @@ fun GradeFlowRoot() {
 
     fun saveParsedData(parsed: ParsedKiasuoData) {
         scope.launch {
-            if (parsed.pageType == "quarter") {
-                dao.replaceQuarterGrades(parsed.quarterGrades)
-            } else {
-                dao.replaceCurrentGrades(parsed.grades, parsed.summaries)
-                if (parsed.quarterGrades.isNotEmpty()) {
-                    dao.replaceQuarterGrades(parsed.quarterGrades)
+            when (parsed.pageType) {
+                "homework" -> dao.replaceHomework(parsed.homework)
+                "quarter" -> dao.replaceQuarterGrades(parsed.quarterGrades)
+                else -> {
+                    dao.replaceCurrentGrades(parsed.grades, parsed.summaries)
+                    if (parsed.quarterGrades.isNotEmpty()) {
+                        dao.replaceQuarterGrades(parsed.quarterGrades)
+                    }
+                    if (parsed.homework.isNotEmpty()) {
+                        dao.replaceHomework(parsed.homework)
+                    }
                 }
             }
             val now = System.currentTimeMillis()
@@ -102,7 +113,6 @@ fun GradeFlowRoot() {
         }
     }
 
-    // Automatic periodic silent sync while the app is open
     LaunchedEffect(autoSyncMinutes, hasActiveSession) {
         if (!hasActiveSession || autoSyncMinutes <= 0) return@LaunchedEffect
         val elapsedMs = System.currentTimeMillis() - lastSyncTime
@@ -128,7 +138,6 @@ fun GradeFlowRoot() {
             return@GradeFlowTheme
         }
 
-        // Invisible 1dp WebView runner for automatic background sync
         SilentKiasuoSyncRunner(
             isRunning = isAutoSyncing,
             onSuccess = { parsed -> saveParsedData(parsed) },
@@ -143,32 +152,42 @@ fun GradeFlowRoot() {
 
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = palette.textPrimary,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
-                NavigationBar(containerColor = palette.surfaceCard) {
+                NavigationBar(
+                    containerColor = if (palette.isGlass) palette.bgTop.copy(alpha = 0.88f) else palette.surfaceCard,
+                    contentColor = palette.textPrimary
+                ) {
                     NavigationBarItem(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                         icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                        label = { Text("Главная") }
+                        label = { Text("Главная", fontSize = 11.sp, maxLines = 1) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
                         icon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
-                        label = { Text("Оценки") }
+                        label = { Text("Оценки", fontSize = 11.sp, maxLines = 1) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
-                        label = { Text("Статистика") }
+                        icon = { Icon(Icons.Default.Assignment, contentDescription = null) },
+                        label = { Text("ДЗ", fontSize = 11.sp, maxLines = 1) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 3,
                         onClick = { selectedTab = 3 },
+                        icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
+                        label = { Text("Стат.", fontSize = 11.sp, maxLines = 1) }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 4,
+                        onClick = { selectedTab = 4 },
                         icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                        label = { Text("Настройки") }
+                        label = { Text("Опции", fontSize = 11.sp, maxLines = 1) }
                     )
                 }
             }
@@ -206,8 +225,14 @@ fun GradeFlowRoot() {
                                     QuarterGradeEntity(subject = "Алгебра", quarterName = "2 четв.", mark = "4"),
                                     QuarterGradeEntity(subject = "Русский язык", quarterName = "1 четв.", mark = "5")
                                 )
+                                val demoHomework = listOf(
+                                    HomeworkEntity(subject = "Алгебра", taskText = "§14, № 412, 415 (а, б)", dueDateText = "На завтра"),
+                                    HomeworkEntity(subject = "Физика", taskText = "Подготовить лабораторную работу №3", dueDateText = "Четверг"),
+                                    HomeworkEntity(subject = "Русский язык", taskText = "Упр. 184, повторить правила", dueDateText = "Пятница")
+                                )
                                 dao.replaceCurrentGrades(demoGrades, demoSummaries)
                                 dao.replaceQuarterGrades(demoQuarters)
+                                dao.replaceHomework(demoHomework)
                                 prefs.isDemoData = true
                                 prefs.lastSyncStatus = "Демо-режим"
                                 isDemoData = true
@@ -221,7 +246,14 @@ fun GradeFlowRoot() {
                         quarterGrades = quarterGrades,
                         onOpenKiasuo = { showKiasuoBrowser = true }
                     )
-                    2 -> StatsTab(
+                    2 -> HomeworkTab(
+                        homework = homework,
+                        onToggleDone = { id, done ->
+                            scope.launch { dao.setHomeworkDone(id, done) }
+                        },
+                        onOpenKiasuo = { showKiasuoBrowser = true }
+                    )
+                    3 -> StatsTab(
                         grades = grades,
                         summaries = summaries
                     )
@@ -245,13 +277,20 @@ fun GradeFlowRoot() {
                         onCheckUpdates = {
                             scope.launch {
                                 updateStatus = "Проверяю обновления..."
+                                availableRelease = null
                                 AppUpdater.checkForUpdate()
-                                    .onSuccess { rel ->
-                                        availableRelease = rel
-                                        updateStatus = when {
-                                            rel == null -> "Релизы пока не опубликованы на GitHub"
-                                            rel.isNewer -> "Доступна новая версия: ${rel.tagName}"
-                                            else -> "Установлена последняя версия (${rel.tagName})"
+                                    .onSuccess { res ->
+                                        when (res) {
+                                            is UpdateCheckResult.Available -> {
+                                                availableRelease = res.release
+                                                updateStatus = "Доступна новая версия: ${res.release.tagName}"
+                                            }
+                                            is UpdateCheckResult.UpToDate -> {
+                                                updateStatus = "Установлена последняя версия (${res.currentTag})"
+                                            }
+                                            is UpdateCheckResult.Unavailable -> {
+                                                updateStatus = res.reason
+                                            }
                                         }
                                     }
                                     .onFailure { err ->
@@ -286,7 +325,7 @@ fun GradeFlowRoot() {
                                 lastSyncTime = 0L
                                 lastSyncStatus = prefs.lastSyncStatus
                                 isDemoData = false
-                                snackbarHostState.showSnackbar("Локальные оценки удалены")
+                                snackbarHostState.showSnackbar("Локальные данные удалены")
                             }
                         },
                         onResetBrowserSession = {

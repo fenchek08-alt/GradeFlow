@@ -2,6 +2,7 @@ package ru.gradeflow.app.sync
 
 import org.json.JSONObject
 import ru.gradeflow.app.data.GradeEntity
+import ru.gradeflow.app.data.HomeworkEntity
 import ru.gradeflow.app.data.QuarterGradeEntity
 import ru.gradeflow.app.data.SubjectSummaryEntity
 
@@ -9,6 +10,7 @@ data class ParsedKiasuoData(
     val grades: List<GradeEntity>,
     val summaries: List<SubjectSummaryEntity>,
     val quarterGrades: List<QuarterGradeEntity>,
+    val homework: List<HomeworkEntity>,
     val pageType: String
 )
 
@@ -75,11 +77,20 @@ object KiasuoParser {
         val grades = mutableListOf<GradeEntity>()
         val summaries = mutableListOf<SubjectSummaryEntity>()
         val quarterGrades = mutableListOf<QuarterGradeEntity>()
+        val homework = mutableListOf<HomeworkEntity>()
 
-        val isQuarterPage = url.contains("quarter", ignoreCase = true) ||
-            url.contains("itog", ignoreCase = true) ||
-            text.contains("Четвертные оценки", ignoreCase = true) ||
-            text.contains("Итоговые оценки", ignoreCase = true)
+        val isHomeworkPage = url.contains("homework", ignoreCase = true) ||
+            url.contains("dz", ignoreCase = true) ||
+            url.contains("task", ignoreCase = true) ||
+            text.contains("Домашнее задание", ignoreCase = true) ||
+            text.contains("Домашние задания", ignoreCase = true)
+
+        val isQuarterPage = !isHomeworkPage && (
+            url.contains("quarter", ignoreCase = true) ||
+                url.contains("itog", ignoreCase = true) ||
+                text.contains("Четвертные оценки", ignoreCase = true) ||
+                text.contains("Итоговые оценки", ignoreCase = true)
+            )
 
         if (tablesJson != null && tablesJson.length() > 0) {
             for (t in 0 until tablesJson.length()) {
@@ -106,7 +117,22 @@ object KiasuoParser {
                     if (cells.isEmpty()) continue
                     val subject = cells.firstOrNull { it.length >= 3 && !it.matches(MARK_REGEX) } ?: continue
 
-                    if (isQuarterPage || hasQuarterHeaders) {
+                    if (isHomeworkPage) {
+                        val taskCell = cells.drop(1).firstOrNull {
+                            it.length >= 4 && !DATE_REGEX.matches(it) && !it.matches(MARK_REGEX)
+                        }
+                        val dateCell = cells.firstOrNull { DATE_REGEX.containsMatchIn(it) } ?: "Актуально"
+                        if (!taskCell.isNullOrBlank()) {
+                            homework.add(
+                                HomeworkEntity(
+                                    subject = subject,
+                                    taskText = taskCell,
+                                    dueDateText = dateCell,
+                                    updatedAt = now
+                                )
+                            )
+                        }
+                    } else if (isQuarterPage || hasQuarterHeaders) {
                         cells.forEachIndexed { idx, cell ->
                             if (idx > 0 && cell.matches(MARK_REGEX)) {
                                 val qName = headers.getOrNull(idx)?.ifBlank { "Четверть $idx" }
@@ -183,15 +209,20 @@ object KiasuoParser {
         }
 
         // Fallback text-based parser for card/list layouts used in PWA views
-        if (grades.isEmpty() && quarterGrades.isEmpty() && text.isNotBlank()) {
-            parseFromPlainText(text, isQuarterPage, now, grades, summaries, quarterGrades)
+        if (grades.isEmpty() && quarterGrades.isEmpty() && homework.isEmpty() && text.isNotBlank()) {
+            if (isHomeworkPage) {
+                parseHomeworkFromPlainText(text, now, homework)
+            } else {
+                parseFromPlainText(text, isQuarterPage, now, grades, summaries, quarterGrades)
+            }
         }
 
-        if (grades.isEmpty() && summaries.isEmpty() && quarterGrades.isEmpty()) {
+        if (grades.isEmpty() && summaries.isEmpty() && quarterGrades.isEmpty() && homework.isEmpty()) {
             return null
         }
 
         val pageType = when {
+            homework.isNotEmpty() && grades.isEmpty() -> "homework"
             quarterGrades.isNotEmpty() && grades.isEmpty() -> "quarter"
             else -> "current"
         }
@@ -200,8 +231,47 @@ object KiasuoParser {
             grades = grades,
             summaries = summaries.distinctBy { it.subject },
             quarterGrades = quarterGrades,
+            homework = homework,
             pageType = pageType
         )
+    }
+
+    private fun parseHomeworkFromPlainText(
+        text: String,
+        now: Long,
+        homework: MutableList<HomeworkEntity>
+    ) {
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        var currentSubject: String? = null
+        var currentDate = "Актуально"
+
+        for (line in lines) {
+            if (line.contains("Домашнее задание", ignoreCase = true) ||
+                line.contains("КИАСУО", ignoreCase = true) ||
+                line.contains("Госуслуги", ignoreCase = true)
+            ) continue
+
+            val dateMatch = DATE_REGEX.find(line)
+            if (dateMatch != null && line.length <= 28) {
+                currentDate = dateMatch.value
+                continue
+            }
+
+            // Short title-like line without punctuation -> likely subject name
+            if (line.length in 3..42 && !line.contains(".") && !line.contains(":") && line.any { it.isLetter() }) {
+                currentSubject = line
+            } else if (currentSubject != null && line.length >= 4) {
+                homework.add(
+                    HomeworkEntity(
+                        subject = currentSubject,
+                        taskText = line,
+                        dueDateText = currentDate,
+                        updatedAt = now
+                    )
+                )
+                currentSubject = null
+            }
+        }
     }
 
     private fun parseFromPlainText(

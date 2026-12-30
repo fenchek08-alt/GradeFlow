@@ -1,9 +1,11 @@
 package ru.gradeflow.app.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -11,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -19,6 +22,7 @@ import androidx.compose.ui.unit.dp
 data class AppThemePalette(
     val id: String,
     val title: String,
+    val swatchColor: Color,
     val bgTop: Color,
     val bgBottom: Color,
     val surfaceCard: Color,
@@ -35,6 +39,7 @@ val AppThemes: List<AppThemePalette> = listOf(
     AppThemePalette(
         id = "purple",
         title = "Фиолетовая",
+        swatchColor = Color(0xFFD0BCFF),
         bgTop = Color(0xFF121116),
         bgBottom = Color(0xFF121116),
         surfaceCard = Color(0xFF211E27),
@@ -48,20 +53,36 @@ val AppThemes: List<AppThemePalette> = listOf(
     AppThemePalette(
         id = "liquid_glass",
         title = "Жидкое стекло",
-        bgTop = Color(0xFF0A1224),
-        bgBottom = Color(0xFF1C1030),
-        surfaceCard = Color(0x66222B42),
-        surfaceElevated = Color(0x88303B5E),
-        accent = Color(0xFF8BE9FD),
-        onAccent = Color(0xFF07232E),
-        textPrimary = Color(0xFFF5F8FF),
-        textMuted = Color(0xFFB8C6E3),
-        cardBorder = Color(0x3DFFFFFF),
+        swatchColor = Color(0xFFE8F0FF),
+        bgTop = Color(0xFF0B0E17),
+        bgBottom = Color(0xFF131624),
+        surfaceCard = Color(0x16FFFFFF),
+        surfaceElevated = Color(0x24FFFFFF),
+        accent = Color(0xFFE6EEFF),
+        onAccent = Color(0xFF101524),
+        textPrimary = Color(0xFFFFFFFF),
+        textMuted = Color(0xFFC5CEE0),
+        cardBorder = Color(0x47FFFFFF),
         isGlass = true
+    ),
+    AppThemePalette(
+        id = "teal",
+        title = "Бирюзовая",
+        swatchColor = Color(0xFF6BE6F2),
+        bgTop = Color(0xFF0B1418),
+        bgBottom = Color(0xFF0E1B21),
+        surfaceCard = Color(0xFF17262E),
+        surfaceElevated = Color(0xFF1F333D),
+        accent = Color(0xFF6BE6F2),
+        onAccent = Color(0xFF062429),
+        textPrimary = Color(0xFFEEF8FA),
+        textMuted = Color(0xFFA2C0C7),
+        cardBorder = Color(0x246BE6F2)
     ),
     AppThemePalette(
         id = "green",
         title = "Изумрудная",
+        swatchColor = Color(0xFF7CE8A6),
         bgTop = Color(0xFF0D1512),
         bgBottom = Color(0xFF101C17),
         surfaceCard = Color(0xFF192721),
@@ -75,6 +96,7 @@ val AppThemes: List<AppThemePalette> = listOf(
     AppThemePalette(
         id = "red",
         title = "Рубиновая",
+        swatchColor = Color(0xFFFF8A9B),
         bgTop = Color(0xFF180F12),
         bgBottom = Color(0xFF1F1217),
         surfaceCard = Color(0xFF2A1B20),
@@ -88,6 +110,7 @@ val AppThemes: List<AppThemePalette> = listOf(
     AppThemePalette(
         id = "gray",
         title = "Графитовая",
+        swatchColor = Color(0xFFC2C9D6),
         bgTop = Color(0xFF151618),
         bgBottom = Color(0xFF1A1C1F),
         surfaceCard = Color(0xFF232529),
@@ -101,15 +124,16 @@ val AppThemes: List<AppThemePalette> = listOf(
     AppThemePalette(
         id = "black",
         title = "AMOLED Чёрная",
+        swatchColor = Color(0xFF2A2A32),
         bgTop = Color(0xFF000000),
         bgBottom = Color(0xFF000000),
-        surfaceCard = Color(0xFF111114),
-        surfaceElevated = Color(0xFF1B1B20),
+        surfaceCard = Color(0xFF101014),
+        surfaceElevated = Color(0xFF1A1A20),
         accent = Color(0xFFD0BCFF),
         onAccent = Color(0xFF281840),
         textPrimary = Color(0xFFFFFFFF),
         textMuted = Color(0xFF9E9EA8),
-        cardBorder = Color(0x1FFFFFFF)
+        cardBorder = Color(0x24FFFFFF)
     )
 )
 
@@ -129,15 +153,20 @@ fun GradeFlowTheme(
     content: @Composable () -> Unit
 ) {
     val palette = themeById(themeId)
-    CompositionLocalProvider(LocalAppPalette provides palette) {
+    CompositionLocalProvider(
+        LocalAppPalette provides palette,
+        LocalContentColor provides palette.textPrimary
+    ) {
         MaterialTheme(
             colorScheme = darkColorScheme(
                 primary = palette.accent,
                 onPrimary = palette.onAccent,
                 background = palette.bgTop,
+                onBackground = palette.textPrimary,
                 surface = palette.surfaceCard,
                 surfaceVariant = palette.surfaceElevated,
                 onSurface = palette.textPrimary,
+                onSurfaceVariant = palette.textMuted,
                 secondary = palette.accent
             )
         ) {
@@ -150,6 +179,37 @@ fun GradeFlowTheme(
                         )
                     )
             ) {
+                if (palette.isGlass) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0x4D5B6EE1), Color.Transparent),
+                                center = Offset(size.width * 0.15f, size.height * 0.15f),
+                                radius = size.width * 0.75f
+                            ),
+                            center = Offset(size.width * 0.15f, size.height * 0.15f),
+                            radius = size.width * 0.75f
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0x408F5FE8), Color.Transparent),
+                                center = Offset(size.width * 0.88f, size.height * 0.48f),
+                                radius = size.width * 0.70f
+                            ),
+                            center = Offset(size.width * 0.88f, size.height * 0.48f),
+                            radius = size.width * 0.70f
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0x3370B8FF), Color.Transparent),
+                                center = Offset(size.width * 0.30f, size.height * 0.86f),
+                                radius = size.width * 0.65f
+                            ),
+                            center = Offset(size.width * 0.30f, size.height * 0.86f),
+                            radius = size.width * 0.65f
+                        )
+                    }
+                }
                 content()
             }
         }
@@ -157,7 +217,20 @@ fun GradeFlowTheme(
 }
 
 fun AppThemePalette.cardBorderStroke(): BorderStroke? {
-    return cardBorder?.let { BorderStroke(1.dp, it) }
+    return if (isGlass) {
+        BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                colors = listOf(
+                    Color(0x66FFFFFF),
+                    Color(0x18FFFFFF),
+                    Color(0x38FFFFFF)
+                )
+            )
+        )
+    } else {
+        cardBorder?.let { BorderStroke(1.dp, it) }
+    }
 }
 
 fun markColor(mark: String, accent: Color, muted: Color): Color {

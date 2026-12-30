@@ -17,14 +17,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ru.gradeflow.app.BuildConfig
 import ru.gradeflow.app.data.GradeEntity
+import ru.gradeflow.app.data.HomeworkEntity
 import ru.gradeflow.app.data.QuarterGradeEntity
 import ru.gradeflow.app.data.SubjectSummaryEntity
 import ru.gradeflow.app.update.ReleaseInfo
@@ -191,9 +192,14 @@ fun HomeTab(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Оценки пока не загружены", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                         Text(
-                            "Войди один раз через КИАСУО — дальше приложение будет обновлять оценки автоматически в фоне.",
+                            "Оценки пока не загружены",
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp
+                        )
+                        Text(
+                            "Войди один раз через КИАСУО — дальше приложение будет обновлять оценки автоматически.",
                             color = palette.textMuted,
                             fontSize = 13.sp
                         )
@@ -208,7 +214,12 @@ fun HomeTab(
             }
         } else {
             item(key = "recent_title") {
-                Text("Последние отметки", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Последние отметки",
+                    color = palette.textPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
             items(recentGrades, key = { it.id }) { grade ->
                 GradeRow(grade, palette)
@@ -319,6 +330,94 @@ fun GradesTab(
 }
 
 @Composable
+fun HomeworkTab(
+    homework: List<HomeworkEntity>,
+    onToggleDone: (Long, Boolean) -> Unit,
+    onOpenKiasuo: () -> Unit
+) {
+    val palette = LocalAppPalette.current
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(key = "hw_header") {
+            ScreenHeader(title = "Домашнее задание", subtitle = "GradeFlow")
+        }
+
+        if (homework.isEmpty()) {
+            item(key = "empty_hw") {
+                EmptySectionCard(
+                    title = "Домашних заданий пока нет",
+                    body = "Открой КИАСУО, перейди во вкладку «Домашнее задание» и нажми «Сохранить» — задания появятся здесь.",
+                    palette = palette,
+                    onOpenKiasuo = onOpenKiasuo
+                )
+            }
+        } else {
+            items(homework, key = { it.id }) { item ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+                    border = palette.cardBorderStroke(),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleDone(item.id, !item.isDone) }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Checkbox(
+                            checked = item.isDone,
+                            onCheckedChange = { onToggleDone(item.id, it) },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = palette.accent,
+                                checkmarkColor = palette.onAccent,
+                                uncheckedColor = palette.textMuted
+                            )
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    item.subject,
+                                    color = palette.accent,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    item.dueDateText,
+                                    color = palette.textMuted,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Text(
+                                item.taskText,
+                                color = if (item.isDone) palette.textMuted else palette.textPrimary,
+                                fontSize = 14.sp,
+                                textDecoration = if (item.isDone) TextDecoration.LineThrough else TextDecoration.None
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun StatsTab(
     grades: List<GradeEntity>,
     summaries: List<SubjectSummaryEntity>
@@ -392,7 +491,12 @@ fun StatsTab(
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text("Всего оценок", color = palette.textMuted, fontSize = 12.sp)
-                        Text("${model.totalGrades}", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${model.totalGrades}",
+                            color = palette.textPrimary,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -407,7 +511,12 @@ fun StatsTab(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Распределение оценок", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text(
+                        "Распределение оценок",
+                        color = palette.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.sp
+                    )
                     model.counts.forEachIndexed { idx, (mark, fraction) ->
                         val c = model.countNumbers[idx]
                         val mColor = markColor(mark.toString(), palette.accent, palette.textMuted)
@@ -437,7 +546,12 @@ fun StatsTab(
 
         if (model.subjectRankings.isNotEmpty()) {
             item(key = "stats_ranking_title") {
-                Text("Рейтинг предметов", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Рейтинг предметов",
+                    color = palette.textPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
             items(model.subjectRankings, key = { it.first }) { (subject, avg) ->
                 Card(
@@ -452,7 +566,12 @@ fun StatsTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(subject, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        Text(
+                            subject,
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
                         Text(
                             String.format(Locale.US, "%.2f", avg),
                             color = when {
@@ -508,8 +627,13 @@ fun SettingsTab(
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Оформление", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "Оформление",
+                        color = palette.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 17.sp
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -519,10 +643,10 @@ fun SettingsTab(
                         AppThemes.forEach { theme ->
                             val selected = theme.id == currentThemeId
                             Surface(
-                                color = if (selected) palette.surfaceElevated else palette.bgTop.copy(alpha = 0.5f),
+                                color = if (selected) palette.surfaceElevated else palette.bgTop.copy(alpha = 0.45f),
                                 border = BorderStroke(
                                     width = if (selected) 2.dp else 1.dp,
-                                    color = if (selected) palette.accent else theme.accent.copy(alpha = 0.35f)
+                                    color = if (selected) palette.accent else theme.swatchColor.copy(alpha = 0.4f)
                                 ),
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.clickable { onSelectTheme(theme.id) }
@@ -536,10 +660,11 @@ fun SettingsTab(
                                         modifier = Modifier
                                             .size(16.dp)
                                             .clip(CircleShape)
-                                            .background(theme.accent)
+                                            .background(theme.swatchColor)
                                     )
                                     Text(
                                         theme.title,
+                                        color = palette.textPrimary,
                                         fontSize = 13.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     )
@@ -560,7 +685,12 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Синхронизация с КИАСУО", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                    Text(
+                        "Синхронизация с КИАСУО",
+                        color = palette.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 17.sp
+                    )
                     Text("Статус: $lastSyncStatus", color = palette.accent, fontSize = 13.sp)
                     if (lastSyncTime > 0L) {
                         Text("Последнее обновление: ${formatTime(lastSyncTime)}", color = palette.textMuted, fontSize = 13.sp)
@@ -569,9 +699,11 @@ fun SettingsTab(
                         Text("Сейчас отображаются демонстрационные данные.", color = WarnYellow, fontSize = 12.sp)
                     }
 
-                    Text("Автообновление (пока открыто приложение):", color = palette.textMuted, fontSize = 12.sp)
+                    Text("Автообновление:", color = palette.textMuted, fontSize = 12.sp)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(0 to "Выкл", 5 to "5 мин", 10 to "10 мин", 15 to "15 мин").forEach { (mins, label) ->
@@ -604,8 +736,17 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Обновление приложения", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                    Text("Текущая версия: ${BuildConfig.VERSION_NAME} (сборка ${BuildConfig.VERSION_CODE})", color = palette.textMuted, fontSize = 13.sp)
+                    Text(
+                        "Обновление приложения",
+                        color = palette.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 17.sp
+                    )
+                    Text(
+                        "Версия: ${BuildConfig.VERSION_NAME} (сборка ${BuildConfig.VERSION_CODE})",
+                        color = palette.textMuted,
+                        fontSize = 13.sp
+                    )
                     if (updateStatus.isNotBlank()) {
                         Text(updateStatus, color = palette.accent, fontSize = 13.sp)
                     }
@@ -654,9 +795,14 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Безопасность и данные", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                     Text(
-                        "Приложение не запрашивает, не видит и не сохраняет пароль от Госуслуг. Вход выполняется напрямую на официальном сайте КИАСУО.",
+                        "Безопасность и данные",
+                        color = palette.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 17.sp
+                    )
+                    Text(
+                        "Приложение не запрашивает и не хранит пароль от Госуслуг. Вход выполняется на официальном сайте КИАСУО.",
                         color = palette.textMuted,
                         fontSize = 13.sp
                     )
@@ -674,7 +820,7 @@ fun SettingsTab(
                     ) {
                         Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = BadRed, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Очистить сохранённые оценки", color = BadRed)
+                        Text("Очистить сохранённые данные", color = BadRed)
                     }
                 }
             }
@@ -690,9 +836,14 @@ private fun ScreenHeader(title: String, subtitle: String) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(subtitle, color = palette.accent, fontSize = 14.sp)
-            Text(title, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                title,
+                color = palette.textPrimary,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.SemiBold
+            )
         }
         Icon(Icons.Default.School, contentDescription = null, tint = palette.accent, modifier = Modifier.size(30.dp))
     }
@@ -713,7 +864,7 @@ private fun GradeRow(grade: GradeEntity, palette: AppThemePalette) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.weight(1f)) {
-                Text(grade.subject, fontWeight = FontWeight.Medium)
+                Text(grade.subject, color = palette.textPrimary, fontWeight = FontWeight.Medium)
                 Text(grade.dateText, color = palette.textMuted, fontSize = 12.sp)
             }
             Surface(color = palette.surfaceElevated, shape = RoundedCornerShape(14.dp)) {
@@ -752,7 +903,7 @@ private fun SubjectGradesCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(model.subject, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text(model.subject, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     if (model.metaText.isNotEmpty()) {
                         Text(model.metaText, color = palette.textMuted, fontSize = 12.sp)
                     }
@@ -819,7 +970,7 @@ private fun QuarterSubjectCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(model.subject, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text(model.subject, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -862,7 +1013,7 @@ private fun EmptySectionCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text(title, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Text(body, color = palette.textMuted, fontSize = 13.sp)
             Button(
                 onClick = onOpenKiasuo,

@@ -9,9 +9,10 @@ import androidx.room.RoomDatabase
     entities = [
         GradeEntity::class,
         SubjectSummaryEntity::class,
-        QuarterGradeEntity::class
+        QuarterGradeEntity::class,
+        HomeworkEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class GradeDatabase : RoomDatabase() {

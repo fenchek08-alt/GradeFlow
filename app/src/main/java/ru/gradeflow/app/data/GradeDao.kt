@@ -18,6 +18,9 @@ interface GradeDao {
     @Query("SELECT * FROM quarter_grades ORDER BY subject ASC, quarterName ASC")
     fun observeQuarterGrades(): Flow<List<QuarterGradeEntity>>
 
+    @Query("SELECT * FROM homework ORDER BY isDone ASC, id ASC")
+    fun observeHomework(): Flow<List<HomeworkEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGrades(grades: List<GradeEntity>)
 
@@ -27,6 +30,12 @@ interface GradeDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertQuarterGrades(quarters: List<QuarterGradeEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHomework(items: List<HomeworkEntity>)
+
+    @Query("UPDATE homework SET isDone = :isDone WHERE id = :id")
+    suspend fun setHomeworkDone(id: Long, isDone: Boolean)
+
     @Query("DELETE FROM grades")
     suspend fun clearGrades()
 
@@ -35,6 +44,9 @@ interface GradeDao {
 
     @Query("DELETE FROM quarter_grades")
     suspend fun clearQuarterGrades()
+
+    @Query("DELETE FROM homework")
+    suspend fun clearHomework()
 
     @Transaction
     suspend fun replaceCurrentGrades(
@@ -54,9 +66,16 @@ interface GradeDao {
     }
 
     @Transaction
+    suspend fun replaceHomework(items: List<HomeworkEntity>) {
+        clearHomework()
+        if (items.isNotEmpty()) insertHomework(items)
+    }
+
+    @Transaction
     suspend fun clearAll() {
         clearGrades()
         clearSummaries()
         clearQuarterGrades()
+        clearHomework()
     }
 }

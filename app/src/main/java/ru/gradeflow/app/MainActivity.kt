@@ -1,224 +1,207 @@
 package ru.gradeflow.app
 
 import android.os.Bundle
+import android.webkit.CookieManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.work.*
-import java.util.concurrent.TimeUnit
-
-private val Bg = Color(0xFF121116)
-private val Surface = Color(0xFF211E27)
-private val Surface2 = Color(0xFF2C2734)
-private val Purple = Color(0xFFD0BCFF)
-private val Muted = Color(0xFFBDB6C8)
-
-data class Grade(val subject: String, val date: String, val mark: String)
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import ru.gradeflow.app.data.GradeDatabase
+import ru.gradeflow.app.data.GradeEntity
+import ru.gradeflow.app.data.QuarterGradeEntity
+import ru.gradeflow.app.data.SubjectSummaryEntity
+import ru.gradeflow.app.data.SyncPreferences
+import ru.gradeflow.app.sync.GradeSyncScheduler
+import ru.gradeflow.app.ui.Bg
+import ru.gradeflow.app.ui.GradeFlowTheme
+import ru.gradeflow.app.ui.GradesTab
+import ru.gradeflow.app.ui.HomeTab
+import ru.gradeflow.app.ui.KiasuoWebViewScreen
+import ru.gradeflow.app.ui.SettingsTab
+import ru.gradeflow.app.ui.StatsTab
+import ru.gradeflow.app.ui.SurfaceCard
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         GradeSyncScheduler.schedule(this)
-        setContent { GradeFlowApp() }
+        setContent {
+            GradeFlowTheme {
+                GradeFlowRoot()
+            }
+        }
     }
 }
 
 @Composable
-fun GradeFlowApp() {
-    var selectedTab by remember { mutableStateOf(0) }
-    val demoGrades = listOf(
-        Grade("Биология", "23 декабря", "У"),
-        Grade("География", "10 декабря", "3"),
-        Grade("Алгебра", "15 декабря", "5"),
-        Grade("Физика", "12 декабря", "4"),
-        Grade("Русский язык", "11 декабря", "5")
-    )
+fun GradeFlowRoot() {
+    val context = LocalContext.current
+    val db = remember { GradeDatabase.getInstance(context) }
+    val dao = remember { db.gradeDao() }
+    val prefs = remember { SyncPreferences(context) }
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Purple,
-            onPrimary = Color(0xFF33234B),
-            background = Bg,
-            surface = Surface,
-            onSurface = Color(0xFFF4EFFA),
-            secondary = Purple
-        )
-    ) {
-        Scaffold(
-            containerColor = Bg,
-            bottomBar = {
-                NavigationBar(containerColor = Surface) {
-                    NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        icon = { Icon(Icons.Default.Home, null) },
-                        label = { Text("Главная") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        icon = { Icon(Icons.Default.MenuBook, null) },
-                        label = { Text("Оценки") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        icon = { Icon(Icons.Default.BarChart, null) },
-                        label = { Text("Статистика") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 3,
-                        onClick = { selectedTab = 3 },
-                        icon = { Icon(Icons.Default.Settings, null) },
-                        label = { Text("Настройки") }
-                    )
+    val grades by dao.observeAllGrades().collectAsState(initial = emptyList())
+    val summaries by dao.observeSubjectSummaries().collectAsState(initial = emptyList())
+    val quarterGrades by dao.observeQuarterGrades().collectAsState(initial = emptyList())
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var showKiasuoBrowser by remember { mutableStateOf(false) }
+    var lastSyncTime by remember { mutableLongStateOf(prefs.lastSyncTime) }
+    var lastSyncStatus by remember { mutableStateOf(prefs.lastSyncStatus) }
+    var isDemoData by remember { mutableStateOf(prefs.isDemoData) }
+
+    if (showKiasuoBrowser) {
+        KiasuoWebViewScreen(
+            onClose = { showKiasuoBrowser = false },
+            onDataExtracted = { parsed ->
+                scope.launch {
+                    if (parsed.pageType == "quarter") {
+                        dao.replaceQuarterGrades(parsed.quarterGrades)
+                    } else {
+                        dao.replaceCurrentGrades(parsed.grades, parsed.summaries)
+                        if (parsed.quarterGrades.isNotEmpty()) {
+                            dao.replaceQuarterGrades(parsed.quarterGrades)
+                        }
+                    }
+                    val now = System.currentTimeMillis()
+                    prefs.lastSyncTime = now
+                    prefs.lastSyncStatus = "Синхронизировано с КИАСУО"
+                    prefs.isDemoData = false
+                    lastSyncTime = now
+                    lastSyncStatus = prefs.lastSyncStatus
+                    isDemoData = false
                 }
             }
-        ) { padding ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("GradeFlow", color = Purple, fontSize = 14.sp)
-                            Text(
-                                when (selectedTab) {
-                                    0 -> "Добрый день"
-                                    1 -> "Мои оценки"
-                                    2 -> "Статистика"
-                                    else -> "Настройки"
-                                },
-                                fontSize = 28.sp,
-                                fontWeight = FontWeight.SemiBold
+        )
+        return
+    }
+
+    Scaffold(
+        containerColor = Bg,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            NavigationBar(containerColor = SurfaceCard) {
+                NavigationBarItem(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                    label = { Text("Главная") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    icon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
+                    label = { Text("Оценки") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
+                    label = { Text("Статистика") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    label = { Text("Настройки") }
+                )
+            }
+        }
+    ) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            when (selectedTab) {
+                0 -> HomeTab(
+                    grades = grades,
+                    summaries = summaries,
+                    lastSyncTime = lastSyncTime,
+                    lastSyncStatus = lastSyncStatus,
+                    isDemoData = isDemoData,
+                    onOpenKiasuo = { showKiasuoBrowser = true },
+                    onLoadDemo = {
+                        scope.launch {
+                            val demoGrades = listOf(
+                                GradeEntity(subject = "Алгебра", mark = "5", dateText = "15 декабря", orderIndex = 0),
+                                GradeEntity(subject = "Алгебра", mark = "4", dateText = "12 декабря", orderIndex = 1),
+                                GradeEntity(subject = "Русский язык", mark = "5", dateText = "11 декабря", orderIndex = 2),
+                                GradeEntity(subject = "Физика", mark = "4", dateText = "12 декабря", orderIndex = 3),
+                                GradeEntity(subject = "Биология", mark = "У", dateText = "23 декабря", orderIndex = 4),
+                                GradeEntity(subject = "География", mark = "3", dateText = "10 декабря", orderIndex = 5)
                             )
-                        }
-                        Icon(Icons.Default.School, null, tint = Purple, modifier = Modifier.size(30.dp))
-                    }
-                }
-                if (selectedTab == 0 || selectedTab == 2) {
-                    item {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Surface2),
-                            shape = RoundedCornerShape(28.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(Modifier.padding(22.dp)) {
-                                Text("СРЕДНИЙ БАЛЛ", color = Muted, fontSize = 12.sp)
-                                Text("—", color = Purple, fontSize = 42.sp, fontWeight = FontWeight.Bold)
-                                Text("Появится после подключения дневника", color = Muted)
-                            }
-                        }
-                    }
-                }
-                if (selectedTab == 0 || selectedTab == 1) {
-                    item { Text("Последние отметки", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }
-                    items(demoGrades) { grade ->
-                        GradeRow(grade)
-                    }
-                    item {
-                        Text(
-                            "Это демонстрационные данные. Реальные оценки появятся после подключения официального способа синхронизации КИАСУО.",
-                            color = Muted,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-                if (selectedTab == 3) {
-                    item {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Surface),
-                            shape = RoundedCornerShape(24.dp)
-                        ) {
-                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Синхронизация", fontWeight = FontWeight.SemiBold)
-                                Text("Плановая проверка: каждые 15 минут", color = Muted)
-                                Text("Статус: источник данных ещё не подключён", color = Purple)
-                                Text("Пароль от Госуслуг приложение не запрашивает.", color = Muted, fontSize = 12.sp)
-                            }
+                            val demoSummaries = listOf(
+                                SubjectSummaryEntity("Алгебра", 4.50, 4.10, "5"),
+                                SubjectSummaryEntity("Русский язык", 5.00, 4.25, "5"),
+                                SubjectSummaryEntity("Физика", 4.00, 3.85, "4"),
+                                SubjectSummaryEntity("География", 3.00, 3.70, "3")
+                            )
+                            val demoQuarters = listOf(
+                                QuarterGradeEntity(subject = "Алгебра", quarterName = "1 четв.", mark = "5"),
+                                QuarterGradeEntity(subject = "Алгебра", quarterName = "2 четв.", mark = "4"),
+                                QuarterGradeEntity(subject = "Русский язык", quarterName = "1 четв.", mark = "5")
+                            )
+                            dao.replaceCurrentGrades(demoGrades, demoSummaries)
+                            dao.replaceQuarterGrades(demoQuarters)
+                            prefs.isDemoData = true
+                            prefs.lastSyncStatus = "Демо-режим"
+                            isDemoData = true
+                            lastSyncStatus = prefs.lastSyncStatus
                         }
                     }
-                }
+                )
+                1 -> GradesTab(
+                    grades = grades,
+                    summaries = summaries,
+                    quarterGrades = quarterGrades,
+                    onOpenKiasuo = { showKiasuoBrowser = true }
+                )
+                2 -> StatsTab(
+                    grades = grades,
+                    summaries = summaries
+                )
+                else -> SettingsTab(
+                    lastSyncTime = lastSyncTime,
+                    lastSyncStatus = lastSyncStatus,
+                    isDemoData = isDemoData,
+                    onOpenKiasuo = { showKiasuoBrowser = true },
+                    onClearGrades = {
+                        scope.launch {
+                            dao.clearAll()
+                            prefs.lastSyncTime = 0L
+                            prefs.lastSyncStatus = "Данные очищены"
+                            prefs.isDemoData = false
+                            lastSyncTime = 0L
+                            lastSyncStatus = prefs.lastSyncStatus
+                            isDemoData = false
+                            snackbarHostState.showSnackbar("Локальные оценки удалены")
+                        }
+                    },
+                    onResetBrowserSession = {
+                        CookieManager.getInstance().removeAllCookies(null)
+                        CookieManager.getInstance().flush()
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Сессия браузера сброшена")
+                        }
+                    }
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun GradeRow(grade: Grade) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Surface),
-        shape = RoundedCornerShape(22.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(grade.subject, fontWeight = FontWeight.Medium)
-                Text(grade.date, color = Muted, fontSize = 12.sp)
-            }
-            Surface(color = Surface2, shape = RoundedCornerShape(14.dp)) {
-                Text(grade.mark, color = Purple, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            }
-        }
-    }
-}
-
-/**
- * The scheduler is ready, but the KIASUO data adapter is intentionally not implemented yet.
- * Do not put ESIA/Gosuslugi passwords or session secrets into source code.
- */
-object GradeSyncScheduler {
-    private const val WORK_NAME = "gradeflow_kiasuo_sync"
-
-    fun schedule(context: android.content.Context) {
-        val request = PeriodicWorkRequestBuilder<GradeSyncWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build()
-            )
-            .build()
-
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            request
-        )
-    }
-}
-
-class GradeSyncWorker(
-    appContext: android.content.Context,
-    params: WorkerParameters
-) : CoroutineWorker(appContext, params) {
-    override suspend fun doWork(): Result {
-        // TODO: connect only through an official/authorized KIASUO integration.
-        // For now, keep existing local data untouched.
-        return Result.success()
     }
 }

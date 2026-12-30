@@ -409,6 +409,7 @@ private fun formatShortDate(d: LocalDate): String {
     return "${d.dayOfMonth} ${SHORT_MONTHS_RU[d.monthValue] ?: ""}"
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeworkTab(
     homework: List<HomeworkEntity>,

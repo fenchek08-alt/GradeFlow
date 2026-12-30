@@ -33,8 +33,13 @@ jobs:
         if: env.KS_B64 != ''
         env:
           KS_B64: ${{ secrets.GRADEFLOW_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.GRADEFLOW_KEYSTORE_PASS }}
         run: |
           echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/gradeflow.p12"
+          ORIG_ALIAS=$(keytool -list -keystore "$RUNNER_TEMP/gradeflow.p12" -storetype PKCS12 -storepass "$KS_PASS" | awk -F, '/PrivateKeyEntry/{print $1}' | head -n1)
+          if [ -n "$ORIG_ALIAS" ] && [ "$ORIG_ALIAS" != "gradeflow" ]; then
+            keytool -changealias -keystore "$RUNNER_TEMP/gradeflow.p12" -storetype PKCS12 -storepass "$KS_PASS" -alias "$ORIG_ALIAS" -destalias gradeflow
+          fi
 
       - name: Build release APK
         env:

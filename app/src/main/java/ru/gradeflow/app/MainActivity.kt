@@ -126,7 +126,15 @@ fun GradeFlowRoot() {
     }
 
     LaunchedEffect(autoSyncMinutes, hasActiveSession) {
-        if (!hasActiveSession || autoSyncMinutes <= 0) return@LaunchedEffect
+        if (!hasActiveSession) return@LaunchedEffect
+        val versionChanged = prefs.lastAppVersionCode != BuildConfig.VERSION_CODE
+        if (versionChanged) {
+            prefs.lastAppVersionCode = BuildConfig.VERSION_CODE
+            if (!showKiasuoBrowser) {
+                isAutoSyncing = true
+            }
+        }
+        if (autoSyncMinutes <= 0) return@LaunchedEffect
         val elapsedMs = System.currentTimeMillis() - lastSyncTime
         if (elapsedMs > 2 * 60_000L && !showKiasuoBrowser) {
             isAutoSyncing = true

@@ -79,6 +79,10 @@ class SyncPreferences(context: Context) {
         get() = prefs.getString(KEY_ICON_ID, "default") ?: "default"
         set(value) = prefs.edit().putString(KEY_ICON_ID, value).apply()
 
+    var lastAppVersionCode: Int
+        get() = prefs.getInt(KEY_LAST_APP_VERSION_CODE, 0)
+        set(value) = prefs.edit().putInt(KEY_LAST_APP_VERSION_CODE, value).apply()
+
     companion object {
         private const val KEY_LAST_SYNC_TIME = "last_sync_time"
         private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
@@ -88,5 +92,6 @@ class SyncPreferences(context: Context) {
         private const val KEY_HAS_SESSION = "has_session"
         private const val KEY_FONT_ID = "font_id"
         private const val KEY_ICON_ID = "icon_id"
+        private const val KEY_LAST_APP_VERSION_CODE = "last_app_version_code"
     }
 }

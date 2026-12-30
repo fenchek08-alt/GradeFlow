@@ -185,7 +185,14 @@ object KiasuoParser {
                                     // Skip non-grade metadata columns (quarter number, lesson count, totals)
                                 }
                                 else -> {
-                                    // Skip cells that are decimal numbers (e.g. "4.00") or contain metadata words
+                                    // If we already saw personalAvg in an earlier column and this column has no date header,
+                                    // it is almost certainly a predicted/summary/class column, not a current grade!
+                                    if (personalAvg != null && DATE_REGEX.find(header) == null && !header.contains("оцен", ignoreCase = true)) {
+                                        if (cell.matches(MARK_REGEX) && predicted == null) {
+                                            predicted = normalizeMark(cell)
+                                        }
+                                        continue
+                                    }
                                     val lower = cell.lowercase()
                                     if (FLOAT_REGEX.containsMatchIn(cell) ||
                                         lower.contains("четв") ||

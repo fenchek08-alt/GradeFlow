@@ -43,9 +43,12 @@ import ru.gradeflow.app.data.HomeworkEntity
 import ru.gradeflow.app.data.QuarterGradeEntity
 import ru.gradeflow.app.data.SubjectSummaryEntity
 import ru.gradeflow.app.update.ReleaseInfo
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 @Immutable
@@ -343,6 +346,66 @@ fun GradesTab(
     }
 }
 
+@Immutable
+data class HomeworkDayUiModel(
+    val dayIndex: Int,
+    val title: String,
+    val dateLabel: String,
+    val items: List<HomeworkEntity>
+)
+
+@Immutable
+data class HomeworkWeekUiModel(
+    val weekStart: LocalDate,
+    val label: String,
+    val days: List<HomeworkDayUiModel>
+)
+
+private val DAY_NAMES_RU = listOf(
+    "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"
+)
+private val SHORT_MONTHS_RU = mapOf(
+    1 to "янв", 2 to "фев", 3 to "мар", 4 to "апр", 5 to "май", 6 to "июн",
+    7 to "июл", 8 to "авг", 9 to "сен", 10 to "окт", 11 to "ноя", 12 to "дек"
+)
+private val FULL_MONTHS_RU = mapOf(
+    "январ" to 1, "феврал" to 2, "март" to 3, "апрел" to 4, "ма" to 5, "июн" to 6,
+    "июл" to 7, "август" to 8, "сентябр" to 9, "октябр" to 10, "ноябр" to 11, "декабр" to 12
+)
+
+private fun parseHomeworkDate(raw: String): LocalDate? {
+    val today = LocalDate.now()
+    val lower = raw.trim().lowercase()
+    if (lower.contains("сегодня")) return today
+    if (lower.contains("завтра")) return today.plusDays(1)
+
+    Regex("(\\d{1,2})\\.(\\d{1,2})(?:\\.(\\d{2,4}))?").find(lower)?.let { m ->
+        val day = m.groupValues[1].toIntOrNull() ?: return@let
+        val month = m.groupValues[2].toIntOrNull() ?: return@let
+        val yearRaw = m.groupValues[3].toIntOrNull()
+        val year = when {
+            yearRaw == null -> today.year
+            yearRaw < 100 -> 2000 + yearRaw
+            else -> yearRaw
+        }
+        return runCatching { LocalDate.of(year, month, day) }.getOrNull()
+    }
+
+    Regex("(\\d{1,2})\\s+([а-яё]+)").find(lower)?.let { m ->
+        val day = m.groupValues[1].toIntOrNull() ?: return@let
+        val monthWord = m.groupValues[2]
+        val month = FULL_MONTHS_RU.entries.firstOrNull { monthWord.startsWith(it.key) }?.value
+            ?: return@let
+        return runCatching { LocalDate.of(today.year, month, day) }.getOrNull()
+    }
+
+    return null
+}
+
+private fun formatShortDate(d: LocalDate): String {
+    return "${d.dayOfMonth} ${SHORT_MONTHS_RU[d.monthValue] ?: ""}"
+}
+
 @Composable
 fun HomeworkTab(
     homework: List<HomeworkEntity>,
@@ -350,6 +413,51 @@ fun HomeworkTab(
     onOpenKiasuo: () -> Unit
 ) {
     val palette = LocalAppPalette.current
+    val today = remember { LocalDate.now() }
+    val currentWeekStart = remember(today) {
+        today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    }
+
+    val weeks by produceState(emptyList(), homework) {
+        value = withContext(Dispatchers.Default) {
+            val byDate = homework.groupBy { item ->
+                parseHomeworkDate(item.dueDateText) ?: today
+            }
+            val weekStarts = (byDate.keys.map {
+                it.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            } + currentWeekStart).distinct().sorted()
+
+            weekStarts.map { ws ->
+                val we = ws.plusDays(6)
+                val label = "${formatShortDate(ws)} — ${formatShortDate(we)}"
+                val days = (0..5).map { offset ->
+                    val d = ws.plusDays(offset.toLong())
+                    val dayItems = byDate[d].orEmpty()
+                    HomeworkDayUiModel(
+                        dayIndex = offset,
+                        title = DAY_NAMES_RU[offset],
+                        dateLabel = formatShortDate(d),
+                        items = dayItems
+                    )
+                }
+                HomeworkWeekUiModel(weekStart = ws, label = label, days = days)
+            }
+        }
+    }
+
+    var selectedWeekIdx by remember(weeks) {
+        val idx = weeks.indexOfFirst { it.weekStart == currentWeekStart }.coerceAtLeast(0)
+        mutableIntStateOf(idx)
+    }
+    val activeWeek = weeks.getOrNull(selectedWeekIdx)
+
+    var expandedDayIdx by remember(selectedWeekIdx, activeWeek) {
+        val todayOffset = (today.dayOfWeek.value - 1).takeIf { it in 0..5 } ?: 0
+        val defaultIdx = activeWeek?.days?.firstOrNull { it.dayIndex == todayOffset && it.items.isNotEmpty() }?.dayIndex
+            ?: activeWeek?.days?.firstOrNull { it.items.isNotEmpty() }?.dayIndex
+            ?: todayOffset
+        mutableIntStateOf(defaultIdx)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -360,72 +468,178 @@ fun HomeworkTab(
             ScreenHeader(title = "Домашнее задание", subtitle = "GradeFlow")
         }
 
-        if (homework.isEmpty()) {
-            item(key = "empty_hw") {
-                EmptySectionCard(
-                    title = "Домашних заданий пока нет",
-                    body = "Открой КИАСУО, перейди во вкладку «Домашнее задание» и нажми «Сохранить» — задания появятся здесь.",
-                    palette = palette,
-                    onOpenKiasuo = onOpenKiasuo
-                )
-            }
-        } else {
-            items(homework, key = { it.id }, contentType = { "hw_card" }) { item ->
+        if (activeWeek != null) {
+            item(key = "hw_week_picker") {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+                    colors = CardDefaults.cardColors(containerColor = palette.surfaceElevated),
                     border = palette.cardBorderStroke(),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onToggleDone(item.id, !item.isDone) }
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Checkbox(
-                            checked = item.isDone,
-                            onCheckedChange = { onToggleDone(item.id, it) },
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = palette.accent,
-                                checkmarkColor = palette.onAccent,
-                                uncheckedColor = palette.textMuted
-                            )
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        IconButton(
+                            onClick = { if (selectedWeekIdx > 0) selectedWeekIdx-- },
+                            enabled = selectedWeekIdx > 0
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    item.subject,
-                                    color = palette.accent,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp
-                                )
-                                Text(
-                                    item.dueDateText,
-                                    color = palette.textMuted,
-                                    fontSize = 11.sp
-                                )
-                            }
+                            Icon(
+                                Icons.Default.ChevronLeft,
+                                contentDescription = "Предыдущая неделя",
+                                tint = if (selectedWeekIdx > 0) palette.accent else palette.textMuted.copy(alpha = 0.4f)
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                item.taskText,
-                                color = if (item.isDone) palette.textMuted else palette.textPrimary,
-                                fontSize = 14.sp,
-                                textDecoration = if (item.isDone) TextDecoration.LineThrough else TextDecoration.None
+                                activeWeek.label,
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp
+                            )
+                            Text(
+                                if (activeWeek.weekStart == currentWeekStart) "Текущая неделя" else "Выбранная неделя",
+                                color = palette.textMuted,
+                                fontSize = 11.sp
+                            )
+                        }
+                        IconButton(
+                            onClick = { if (selectedWeekIdx < weeks.lastIndex) selectedWeekIdx++ },
+                            enabled = selectedWeekIdx < weeks.lastIndex
+                        ) {
+                            Icon(
+                                Icons.Default.ChevronRight,
+                                contentDescription = "Следующая неделя",
+                                tint = if (selectedWeekIdx < weeks.lastIndex) palette.accent else palette.textMuted.copy(alpha = 0.4f)
                             )
                         }
                     }
                 }
+            }
+
+            items(activeWeek.days, key = { it.dayIndex }, contentType = { "hw_day" }) { day ->
+                val isExpanded = expandedDayIdx == day.dayIndex
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+                    border = palette.cardBorderStroke(),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    shape = Shape22,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            expandedDayIdx = if (isExpanded) -1 else day.dayIndex
+                        }
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    day.title,
+                                    color = if (isExpanded) palette.accent else palette.textPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 16.sp
+                                )
+                                Text(
+                                    day.dateLabel,
+                                    color = palette.textMuted,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (day.items.isNotEmpty()) {
+                                    Text(
+                                        "${day.items.size}",
+                                        color = palette.onAccent,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .background(palette.accent, CircleShape)
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Icon(
+                                    if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = null,
+                                    tint = palette.textMuted
+                                )
+                            }
+                        }
+
+                        if (isExpanded) {
+                            HorizontalDivider(color = palette.surfaceElevated)
+                            if (day.items.isEmpty()) {
+                                Text(
+                                    "На этот день заданий нет",
+                                    color = palette.textMuted,
+                                    fontSize = 13.sp
+                                )
+                            } else {
+                                day.items.forEach { item ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onToggleDone(item.id, !item.isDone) }
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Checkbox(
+                                            checked = item.isDone,
+                                            onCheckedChange = { onToggleDone(item.id, it) },
+                                            colors = CheckboxDefaults.colors(
+                                                checkedColor = palette.accent,
+                                                checkmarkColor = palette.onAccent,
+                                                uncheckedColor = palette.textMuted
+                                            )
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                item.subject,
+                                                color = palette.accent,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 14.sp
+                                            )
+                                            Text(
+                                                item.taskText,
+                                                color = if (item.isDone) palette.textMuted else palette.textPrimary,
+                                                fontSize = 13.sp,
+                                                textDecoration = if (item.isDone) TextDecoration.LineThrough else TextDecoration.None
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (homework.isEmpty()) {
+            item(key = "empty_hw") {
+                EmptySectionCard(
+                    title = "Домашних заданий пока нет",
+                    body = "Открой КИАСУО, перейди во вкладку «Домашнее задание» и нажми «Сохранить» — задания разложатся по неделям и дням.",
+                    palette = palette,
+                    onOpenKiasuo = onOpenKiasuo
+                )
             }
         }
     }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -17,6 +18,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 
 @Immutable
@@ -148,12 +150,56 @@ val GoodGreen = Color(0xFF9CE6A8)
 val WarnYellow = Color(0xFFFFD580)
 val BadRed = Color(0xFFFF9B9B)
 
+@Immutable
+data class AppFontOption(
+    val id: String,
+    val title: String,
+    val family: FontFamily
+)
+
+val AppFonts: List<AppFontOption> = listOf(
+    AppFontOption("default", "Стандарт", FontFamily.Default),
+    AppFontOption("sans", "Мягкий", FontFamily.SansSerif),
+    AppFontOption("serif", "Книжный", FontFamily.Serif),
+    AppFontOption("mono", "Моно (Код)", FontFamily.Monospace),
+    AppFontOption("cursive", "Рукописный", FontFamily.Cursive)
+)
+
+fun fontById(id: String): AppFontOption {
+    return AppFonts.firstOrNull { it.id == id } ?: AppFonts.first()
+}
+
+private fun buildAppTypography(family: FontFamily): Typography {
+    val base = Typography()
+    return Typography(
+        displayLarge = base.displayLarge.copy(fontFamily = family),
+        displayMedium = base.displayMedium.copy(fontFamily = family),
+        displaySmall = base.displaySmall.copy(fontFamily = family),
+        headlineLarge = base.headlineLarge.copy(fontFamily = family),
+        headlineMedium = base.headlineMedium.copy(fontFamily = family),
+        headlineSmall = base.headlineSmall.copy(fontFamily = family),
+        titleLarge = base.titleLarge.copy(fontFamily = family),
+        titleMedium = base.titleMedium.copy(fontFamily = family),
+        titleSmall = base.titleSmall.copy(fontFamily = family),
+        bodyLarge = base.bodyLarge.copy(fontFamily = family),
+        bodyMedium = base.bodyMedium.copy(fontFamily = family),
+        bodySmall = base.bodySmall.copy(fontFamily = family),
+        labelLarge = base.labelLarge.copy(fontFamily = family),
+        labelMedium = base.labelMedium.copy(fontFamily = family),
+        labelSmall = base.labelSmall.copy(fontFamily = family)
+    )
+}
+
 @Composable
 fun GradeFlowTheme(
     themeId: String = "purple",
+    fontId: String = "default",
     content: @Composable () -> Unit
 ) {
     val palette = themeById(themeId)
+    val font = fontById(fontId)
+    val typography = remember(font.id) { buildAppTypography(font.family) }
+
     CompositionLocalProvider(
         LocalAppPalette provides palette,
         LocalContentColor provides palette.textPrimary
@@ -169,7 +215,8 @@ fun GradeFlowTheme(
                 onSurface = palette.textPrimary,
                 onSurfaceVariant = palette.textMuted,
                 secondary = palette.accent
-            )
+            ),
+            typography = typography
         ) {
             val bgBrush = remember(palette.bgTop, palette.bgBottom) {
                 Brush.verticalGradient(colors = listOf(palette.bgTop, palette.bgBottom))

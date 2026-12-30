@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Frosted glass card -->
+    <path
+        android:fillColor="#33FFFFFF"
+        android:strokeColor="#AAFFFFFF"
+        android:strokeWidth="2"
+        android:pathData="M30,24L78,24A10,10 0 0,1 88,34L88,74A10,10 0 0,1 78,84L30,84A10,10 0 0,1 20,74L20,34A10,10 0 0,1 30,24Z" />
+    <!-- Specular diagonal highlight -->
+    <path
+        android:fillColor="#26FFFFFF"
+        android:pathData="M30,24L60,24L36,84L30,84A10,10 0 0,1 20,74L20,34A10,10 0 0,1 30,24Z" />
+    <!-- Stylized star/spark -->
+    <path
+        android:fillColor="#FFE6EEFF"
+        android:pathData="M54,34 L59,48 L74,53 L59,58 L54,72 L49,58 L34,53 L49,48 Z" />
+</vector>

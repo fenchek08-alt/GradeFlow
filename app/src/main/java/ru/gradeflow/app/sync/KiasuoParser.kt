@@ -16,11 +16,6 @@ data class ParsedKiasuoData(
 
 object KiasuoParser {
 
-    /**
-     * JavaScript snippet executed inside the KIASUO PWA WebView.
-     * It reads only rendered DOM tables and visible text on pwa.kiasuo.ru
-     * without touching credentials or tokens.
-     */
     val EXTRACTION_JS: String = """
         (function() {
             try {
@@ -57,6 +52,20 @@ object KiasuoParser {
     private val MARK_REGEX = Regex("^(?:[2-5]|[ННУУБЗ]|н|у|б|з|ОСВ|осв|Зач|зач|Н/А|н/а)$")
     private val DATE_REGEX = Regex("\\b(\\d{1,2}\\.\\d{1,2}(?:\\.\\d{2,4})?|\\d{1,2}\\s+[а-яА-ЯёЁ]+)\\b")
     private val FLOAT_REGEX = Regex("\\b([1-5][.,]\\d{1,2})\\b")
+
+    private fun isNonGradeColumn(header: String): Boolean {
+        val h = header.lowercase()
+        return h.contains("четв") || h.contains("полугод") || h.contains("итог") ||
+            h.contains("всего") || h.contains("кол-во") || h.contains("количеств") ||
+            h.contains("урок") || h.contains("пропуск") || h == "№" || h.contains("номер") ||
+            h.contains("год")
+    }
+
+    private fun isAverageColumn(header: String): Boolean {
+        val h = header.lowercase()
+        return h.contains("средн") || h.contains("ср.") || h.contains("ср ") ||
+            h.contains("балл") || h.contains("avg")
+    }
 
     fun parseWebViewResult(rawJsonResult: String): ParsedKiasuoData? {
         val cleaned = unquoteJsResult(rawJsonResult)
@@ -115,7 +124,9 @@ object KiasuoParser {
                     val row = table.optJSONArray(r) ?: continue
                     val cells = (0 until row.length()).map { row.optString(it, "").trim() }
                     if (cells.isEmpty()) continue
-                    val subject = cells.firstOrNull { it.length >= 3 && !it.matches(MARK_REGEX) } ?: continue
+                    val subject = cells.firstOrNull {
+                        it.length >= 3 && !it.matches(MARK_REGEX) && FLOAT_REGEX.find(it) == null
+                    } ?: continue
 
                     if (isHomeworkPage) {
                         val taskCell = cells.drop(1).firstOrNull {
@@ -148,43 +159,57 @@ object KiasuoParser {
                             }
                         }
                     } else {
-                        val rowMarks = mutableListOf<String>()
+                        val rowMarks = mutableListOf<Pair<String, String>>()
                         var personalAvg: Double? = null
                         var classAvg: Double? = null
                         var predicted: String? = null
 
                         for (c in 1 until cells.size) {
                             val cell = cells[c]
+                            if (cell.isBlank()) continue
                             val header = headers.getOrNull(c).orEmpty()
                             when {
-                                header.contains("прогноз", ignoreCase = true) && cell.matches(MARK_REGEX) -> {
-                                    predicted = normalizeMark(cell)
+                                header.contains("прогноз", ignoreCase = true) -> {
+                                    if (cell.matches(MARK_REGEX)) predicted = normalizeMark(cell)
                                 }
                                 header.contains("класс", ignoreCase = true) -> {
                                     classAvg = FLOAT_REGEX.find(cell)?.groupValues?.get(1)
                                         ?.replace(',', '.')?.toDoubleOrNull()
                                 }
-                                header.contains("средн", ignoreCase = true) || header.contains("балл", ignoreCase = true) -> {
+                                isAverageColumn(header) -> {
                                     val num = FLOAT_REGEX.find(cell)?.groupValues?.get(1)
                                         ?.replace(',', '.')?.toDoubleOrNull()
                                     if (personalAvg == null) personalAvg = num else if (classAvg == null) classAvg = num
                                 }
+                                isNonGradeColumn(header) -> {
+                                    // Skip non-grade metadata columns (quarter number, lesson count, totals)
+                                }
                                 else -> {
+                                    // Skip cells that are decimal numbers (e.g. "4.00") or contain metadata words
+                                    val lower = cell.lowercase()
+                                    if (FLOAT_REGEX.containsMatchIn(cell) ||
+                                        lower.contains("четв") ||
+                                        lower.contains("балл") ||
+                                        lower.contains("урок")
+                                    ) {
+                                        continue
+                                    }
+                                    val dateLabel = header.ifBlank { "Текущая" }
                                     cell.split(Regex("[\\s,;]+")).forEach { token ->
                                         if (token.matches(MARK_REGEX)) {
-                                            rowMarks.add(normalizeMark(token))
+                                            rowMarks.add(normalizeMark(token) to dateLabel)
                                         }
                                     }
                                 }
                             }
                         }
 
-                        rowMarks.forEachIndexed { idx, mark ->
+                        rowMarks.forEach { (mark, dateLabel) ->
                             grades.add(
                                 GradeEntity(
                                     subject = subject,
                                     mark = mark,
-                                    dateText = headers.getOrNull(idx + 1).orEmpty().ifBlank { "Текущая" },
+                                    dateText = dateLabel,
                                     orderIndex = grades.size,
                                     updatedAt = now
                                 )
@@ -192,7 +217,7 @@ object KiasuoParser {
                         }
 
                         if (rowMarks.isNotEmpty() || personalAvg != null) {
-                            val computedAvg = personalAvg ?: computeNumericAverage(rowMarks)
+                            val computedAvg = personalAvg ?: computeNumericAverage(rowMarks.map { it.first })
                             summaries.add(
                                 SubjectSummaryEntity(
                                     subject = subject,
@@ -208,7 +233,6 @@ object KiasuoParser {
             }
         }
 
-        // Fallback text-based parser for card/list layouts used in PWA views
         if (grades.isEmpty() && quarterGrades.isEmpty() && homework.isEmpty() && text.isNotBlank()) {
             if (isHomeworkPage) {
                 parseHomeworkFromPlainText(text, now, homework)
@@ -257,7 +281,6 @@ object KiasuoParser {
                 continue
             }
 
-            // Short title-like line without punctuation -> likely subject name
             if (line.length in 3..42 && !line.contains(".") && !line.contains(":") && line.any { it.isLetter() }) {
                 currentSubject = line
             } else if (currentSubject != null && line.length >= 4) {
@@ -287,6 +310,15 @@ object KiasuoParser {
         var pendingDate = "Недавно"
 
         for (line in lines) {
+            val lower = line.lowercase()
+            if (lower.contains("четв") || lower.contains("полугод") ||
+                lower.contains("ср.") || lower.contains("средн") ||
+                lower.contains("прогноз") || lower.contains("успеваемость") ||
+                lower.contains("киасуо") || lower.contains("госуслуги")
+            ) {
+                continue
+            }
+
             val dateMatch = DATE_REGEX.find(line)
             if (dateMatch != null && line.length < 32) {
                 pendingDate = dateMatch.value
@@ -294,11 +326,9 @@ object KiasuoParser {
 
             if (line.length in 4..60 &&
                 !line.matches(MARK_REGEX) &&
-                !line.contains("Успеваемость", ignoreCase = true) &&
-                !line.contains("КИАСУО", ignoreCase = true) &&
-                !line.contains("Госуслуги", ignoreCase = true) &&
                 line.any { it.isLetter() } &&
-                !line.all { it.isDigit() || it == '.' || it == ',' }
+                !line.all { it.isDigit() || it == '.' || it == ',' } &&
+                FLOAT_REGEX.find(line) == null
             ) {
                 val tokens = line.split(Regex("\\s+"))
                 val trailingMarks = tokens.takeLastWhile { it.matches(MARK_REGEX) }
@@ -343,31 +373,18 @@ object KiasuoParser {
                     }
                 }
 
-                // Potential standalone subject header
-                if (!line.contains(":") && dateMatch == null && FLOAT_REGEX.find(line) == null) {
+                if (!line.contains(":") && dateMatch == null) {
                     currentSubject = line
                 }
-            } else if (line.matches(MARK_REGEX) && currentSubject != null) {
-                if (isQuarterPage) {
-                    quarterGrades.add(
-                        QuarterGradeEntity(
-                            subject = currentSubject,
-                            quarterName = "Итог",
-                            mark = normalizeMark(line),
-                            updatedAt = now
-                        )
+            } else if (isQuarterPage && line.matches(MARK_REGEX) && currentSubject != null) {
+                quarterGrades.add(
+                    QuarterGradeEntity(
+                        subject = currentSubject,
+                        quarterName = "Итог",
+                        mark = normalizeMark(line),
+                        updatedAt = now
                     )
-                } else {
-                    grades.add(
-                        GradeEntity(
-                            subject = currentSubject,
-                            mark = normalizeMark(line),
-                            dateText = pendingDate,
-                            orderIndex = grades.size,
-                            updatedAt = now
-                        )
-                    )
-                }
+                )
             }
         }
     }

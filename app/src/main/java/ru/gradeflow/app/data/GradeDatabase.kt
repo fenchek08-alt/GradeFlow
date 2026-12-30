@@ -71,6 +71,14 @@ class SyncPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_HAS_SESSION, false)
         set(value) = prefs.edit().putBoolean(KEY_HAS_SESSION, value).apply()
 
+    var fontId: String
+        get() = prefs.getString(KEY_FONT_ID, "default") ?: "default"
+        set(value) = prefs.edit().putString(KEY_FONT_ID, value).apply()
+
+    var iconId: String
+        get() = prefs.getString(KEY_ICON_ID, "default") ?: "default"
+        set(value) = prefs.edit().putString(KEY_ICON_ID, value).apply()
+
     companion object {
         private const val KEY_LAST_SYNC_TIME = "last_sync_time"
         private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
@@ -78,5 +86,7 @@ class SyncPreferences(context: Context) {
         private const val KEY_THEME_ID = "theme_id"
         private const val KEY_AUTO_SYNC_MINUTES = "auto_sync_minutes"
         private const val KEY_HAS_SESSION = "has_session"
+        private const val KEY_FONT_ID = "font_id"
+        private const val KEY_ICON_ID = "icon_id"
     }
 }

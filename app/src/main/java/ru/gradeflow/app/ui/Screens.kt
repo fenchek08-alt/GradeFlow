@@ -30,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -603,17 +604,36 @@ fun StatsTab(
     }
 }
 
+@Immutable
+data class AppIconOption(
+    val id: String,
+    val title: String,
+    val aliasClass: String,
+    val bgColor: Color,
+    val fgColor: Color
+)
+
+val AppIcons: List<AppIconOption> = listOf(
+    AppIconOption("default", "Классик", "ru.gradeflow.app.MainActivityDefault", Color(0xFF1E192B), Color(0xFFD0BCFF)),
+    AppIconOption("glass", "Кристалл", "ru.gradeflow.app.MainActivityGlass", Color(0xFF182444), Color(0xFFE6EEFF)),
+    AppIconOption("neon", "Неон", "ru.gradeflow.app.MainActivityNeon", Color(0xFF000000), Color(0xFF9CE6A8))
+)
+
 @Composable
 fun SettingsTab(
     lastSyncTime: Long,
     lastSyncStatus: String,
     isDemoData: Boolean,
     currentThemeId: String,
+    currentFontId: String,
+    currentIconId: String,
     autoSyncMinutes: Int,
     updateStatus: String,
     availableRelease: ReleaseInfo?,
     downloadProgress: Float?,
     onSelectTheme: (String) -> Unit,
+    onSelectFont: (String) -> Unit,
+    onSelectIcon: (String) -> Unit,
     onSelectAutoSync: (Int) -> Unit,
     onCheckUpdates: () -> Unit,
     onInstallUpdate: (ReleaseInfo) -> Unit,
@@ -622,6 +642,7 @@ fun SettingsTab(
     onResetBrowserSession: () -> Unit
 ) {
     val palette = LocalAppPalette.current
+    var subTab by remember { mutableIntStateOf(0) } // 0 = Основные, 1 = Оформление
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -632,64 +653,216 @@ fun SettingsTab(
             ScreenHeader(title = "Настройки", subtitle = "GradeFlow")
         }
 
-        item(key = "settings_theme") {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
-                border = palette.cardBorderStroke(),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth()
+        item(key = "settings_subtabs") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        "Оформление",
-                        color = palette.textPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 17.sp
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        AppThemes.forEach { theme ->
-                            val selected = theme.id == currentThemeId
-                            Surface(
-                                color = if (selected) palette.surfaceElevated else palette.bgTop.copy(alpha = 0.45f),
-                                border = BorderStroke(
-                                    width = if (selected) 2.dp else 1.dp,
-                                    color = if (selected) palette.accent else theme.swatchColor.copy(alpha = 0.4f)
-                                ),
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.clickable { onSelectTheme(theme.id) }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                FilterChip(
+                    selected = subTab == 0,
+                    onClick = { subTab = 0 },
+                    label = { Text("Основные") },
+                    modifier = Modifier.weight(1f)
+                )
+                FilterChip(
+                    selected = subTab == 1,
+                    onClick = { subTab = 1 },
+                    label = { Text("Оформление") },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        if (subTab == 1) {
+            item(key = "settings_theme") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+                    border = palette.cardBorderStroke(),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            "Тема и цвета",
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            AppThemes.forEach { theme ->
+                                val selected = theme.id == currentThemeId
+                                Surface(
+                                    color = if (selected) palette.surfaceElevated else palette.bgTop.copy(alpha = 0.45f),
+                                    border = BorderStroke(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) palette.accent else theme.swatchColor.copy(alpha = 0.4f)
+                                    ),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.clickable { onSelectTheme(theme.id) }
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clip(CircleShape)
-                                            .background(theme.swatchColor)
-                                    )
-                                    Text(
-                                        theme.title,
-                                        color = palette.textPrimary,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(theme.swatchColor)
+                                        )
+                                        Text(
+                                            theme.title,
+                                            color = palette.textPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
-        item(key = "settings_sync") {
+            item(key = "settings_font") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+                    border = palette.cardBorderStroke(),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            "Шрифт интерфейса",
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            AppFonts.forEach { font ->
+                                val selected = font.id == currentFontId
+                                Surface(
+                                    color = if (selected) palette.surfaceElevated else palette.bgTop.copy(alpha = 0.45f),
+                                    border = BorderStroke(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) palette.accent else palette.textMuted.copy(alpha = 0.25f)
+                                    ),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.clickable { onSelectFont(font.id) }
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            "Аа 5",
+                                            color = palette.accent,
+                                            fontFamily = font.family,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 16.sp
+                                        )
+                                        Text(
+                                            font.title,
+                                            color = palette.textPrimary,
+                                            fontFamily = font.family,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "settings_icon") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
+                    border = palette.cardBorderStroke(),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            "Значок приложения",
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp
+                        )
+                        Text(
+                            "Иконка на рабочем столе обновится через пару секунд.",
+                            color = palette.textMuted,
+                            fontSize = 12.sp
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            AppIcons.forEach { icon ->
+                                val selected = icon.id == currentIconId
+                                Surface(
+                                    color = if (selected) palette.surfaceElevated else palette.bgTop.copy(alpha = 0.45f),
+                                    border = BorderStroke(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) palette.accent else icon.fgColor.copy(alpha = 0.35f)
+                                    ),
+                                    shape = RoundedCornerShape(18.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onSelectIcon(icon.id) }
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(42.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(icon.bgColor),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = when (icon.id) {
+                                                    "glass" -> Icons.Default.AutoAwesome
+                                                    "neon" -> Icons.Default.School
+                                                    else -> Icons.Default.TrendingUp
+                                                },
+                                                contentDescription = null,
+                                                tint = icon.fgColor,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                        Text(
+                                            icon.title,
+                                            color = palette.textPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            item(key = "settings_sync") {
             Card(
                 colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
                 border = palette.cardBorderStroke(),
@@ -837,6 +1010,7 @@ fun SettingsTab(
                     }
                 }
             }
+        }
         }
     }
 }

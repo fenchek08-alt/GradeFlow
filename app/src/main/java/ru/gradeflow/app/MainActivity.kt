@@ -1,5 +1,7 @@
 package ru.gradeflow.app
 
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.webkit.CookieManager
 import androidx.activity.ComponentActivity
@@ -42,6 +44,7 @@ import ru.gradeflow.app.data.SyncPreferences
 import ru.gradeflow.app.sync.GradeSyncScheduler
 import ru.gradeflow.app.sync.ParsedKiasuoData
 import ru.gradeflow.app.sync.SilentKiasuoSyncRunner
+import ru.gradeflow.app.ui.AppIcons
 import ru.gradeflow.app.ui.GradeFlowTheme
 import ru.gradeflow.app.ui.GradesTab
 import ru.gradeflow.app.ui.HomeTab
@@ -85,6 +88,8 @@ fun GradeFlowRoot() {
     var lastSyncStatus by remember { mutableStateOf(prefs.lastSyncStatus) }
     var isDemoData by remember { mutableStateOf(prefs.isDemoData) }
     var currentThemeId by remember { mutableStateOf(prefs.themeId) }
+    var currentFontId by remember { mutableStateOf(prefs.fontId) }
+    var currentIconId by remember { mutableStateOf(prefs.iconId) }
     var autoSyncMinutes by remember { mutableIntStateOf(prefs.autoSyncMinutes) }
     var hasActiveSession by remember { mutableStateOf(prefs.hasActiveSession) }
     var isAutoSyncing by remember { mutableStateOf(false) }
@@ -134,7 +139,7 @@ fun GradeFlowRoot() {
         }
     }
 
-    GradeFlowTheme(themeId = currentThemeId) {
+    GradeFlowTheme(themeId = currentThemeId, fontId = currentFontId) {
         val palette = LocalAppPalette.current
 
         if (showKiasuoBrowser) {
@@ -286,6 +291,8 @@ fun GradeFlowRoot() {
                         lastSyncStatus = lastSyncStatus,
                         isDemoData = isDemoData,
                         currentThemeId = currentThemeId,
+                        currentFontId = currentFontId,
+                        currentIconId = currentIconId,
                         autoSyncMinutes = autoSyncMinutes,
                         updateStatus = updateStatus,
                         availableRelease = availableRelease,
@@ -293,6 +300,30 @@ fun GradeFlowRoot() {
                         onSelectTheme = { id ->
                             prefs.themeId = id
                             currentThemeId = id
+                        },
+                        onSelectFont = { id ->
+                            prefs.fontId = id
+                            currentFontId = id
+                        },
+                        onSelectIcon = { id ->
+                            prefs.iconId = id
+                            currentIconId = id
+                            val pm = context.packageManager
+                            AppIcons.forEach { option ->
+                                val state = if (option.id == id) {
+                                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                                } else {
+                                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                                }
+                                pm.setComponentEnabledSetting(
+                                    ComponentName(context, option.aliasClass),
+                                    state,
+                                    PackageManager.DONT_KILL_APP
+                                )
+                            }
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Значок обновлён")
+                            }
                         },
                         onSelectAutoSync = { mins ->
                             prefs.autoSyncMinutes = mins
